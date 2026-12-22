@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#1a100c" />
+    <meta name="theme-color" content="#0b0908" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>JuiceWrldstomb</title>
-    <meta property="og:title" content="JuiceWrldstomb" />
+    <title>JuiceWrldstomb · 999 Midnight Vigil</title>
+    <meta property="og:title" content="JuiceWrldstomb · 999 Midnight Vigil" />
     <meta property="og:image" content="%BASE_URL%og.jpg" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
@@ -14,73 +14,205 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="description"
-      content="JuiceWrldstomb：一座给 Juice WRLD 的纪念页。先走过一段迷离的开场，再来到会随你当地时间变换昼夜的墓前。"
+      content="JuiceWrldstomb: a midnight vigil for Juice WRLD. Day and night follow your local time; at night, search the tomb with a flashlight for 999 relics, light the vigil lamps, and keep a Vigil Pass."
     />
+    <link rel="icon" href="%BASE_URL%og.jpg" type="image/jpeg" />
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body>
     <div id="app">
-      <section id="gate" class="gate">
-        <p class="gate-kicker">a quiet visit</p>
-        <h1>JuiceWrldstomb</h1>
-        <p class="gate-copy">点一下，走进这段纪念。</p>
-        <button id="enter" type="button">进入</button>
-        <p class="gate-note">进入后，会用 YouTube 官方播放器播放《Lucid Dreams》官方 MV。请打开声音。</p>
-      </section>
-
-      <section id="intro" class="intro hidden" aria-hidden="true">
-        <video
-          id="intro-video"
-          class="intro-video"
-          src="%BASE_URL%assets/intro-anime.mp4"
-          autoplay
-          muted
-          playsinline
-          webkit-playsinline
-          preload="auto"
-          disablepictureinpicture
-          aria-label="动漫开场：倒立的 Juice WRLD 拿着刻有 999 的红杯，清水缓缓倒出，镜头推向红杯上的 999"
-        ></video>
-        <div id="intro-shade" class="intro-shade"></div>
-        <button id="skip" class="skip" type="button">跳过开场</button>
-      </section>
-
-      <section id="tomb" class="tomb hidden" aria-live="polite">
+      <!-- Tomb scene (always rendered underneath the entry veil) -->
+      <section id="tomb" class="tomb" aria-live="polite">
         <div id="scene" class="scene">
-          <img id="tomb-art" class="tomb-art" alt="Juice WRLD 的纪念墓园" />
-          <div id="lamps" class="lamps"></div>
-          <div id="flowers" class="flowers" hidden>花已经放在墓前。</div>
-          <button id="tomb-hit" class="tomb-hit" type="button" aria-label="点击墓碑，开始任务"></button>
+          <img id="tomb-art" class="tomb-art" alt="Juice WRLD 的纪念墓园" draggable="false" />
+          <div id="glows" class="glows" aria-hidden="true"></div>
         </div>
-        <canvas id="flash" class="flash"></canvas>
-        <button id="replay" class="replay" type="button">重播开场</button>
-        <div class="hud">
-          <p id="period-label" class="period-label"></p>
+        <canvas id="flash" class="flash" aria-hidden="true"></canvas>
+        <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+        <div id="relics" class="relics"></div>
+
+        <button id="projector" class="projector" type="button" aria-label="播放 999 纪念短片" title="999 纪念短片">
+          <svg viewBox="0 0 48 40" aria-hidden="true">
+            <circle cx="14" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <circle cx="32" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <circle cx="14" cy="10" r="2" fill="currentColor" />
+            <circle cx="32" cy="10" r="2" fill="currentColor" />
+            <rect x="6" y="19" width="28" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <path d="M34 23 L44 19.5 V33.5 L34 30 Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+            <path d="M12 34 L9 39 M28 34 L31 39" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+          <span class="projector-beam" aria-hidden="true"></span>
+        </button>
+
+        <button id="radio-prop" class="radio-prop" type="button" aria-label="999 收音机" title="999 收音机">
+          <svg viewBox="0 0 56 40" aria-hidden="true">
+            <path d="M12 12 L44 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <rect x="4" y="12" width="48" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="2.2" />
+            <circle cx="17" cy="24.5" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+            <circle cx="17" cy="24.5" r="1.8" fill="currentColor" />
+            <path d="M30 19 H46 M30 24 H46 M30 29 H42" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <span class="radio-led" aria-hidden="true"></span>
+        </button>
+
+        <!-- Top bar -->
+        <header class="topbar">
+          <div class="brand">
+            <span class="brand-999">999</span>
+            <span class="brand-sub">MIDNIGHT VIGIL</span>
+          </div>
+          <nav class="topbar-actions" aria-label="墓园工具">
+            <button id="film-pill" class="pill film-pill" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+              <span class="pill-label">999 纪念短片</span>
+            </button>
+            <button id="period-switch" class="pill period-switch" type="button" aria-pressed="false">
+              <span class="period-icon" aria-hidden="true"></span>
+              <span class="pill-label" id="period-switch-label">夜景预览</span>
+            </button>
+            <div class="audio-ctl pill">
+              <button id="beat-toggle" class="beat-toggle" type="button" aria-pressed="true" aria-label="暂停 Lucid Dreams 伴奏">
+                <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>
+                <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>
+                <span class="beat-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="pill-label beat-label">Lucid Dreams 伴奏</span>
+              </button>
+              <button id="audio-toggle" class="icon-btn" type="button" aria-pressed="true" aria-label="静音">
+                <svg class="ico-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <svg class="ico-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z" fill="currentColor"/><path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </button>
+              <input id="volume" class="volume" type="range" min="0" max="100" value="70" aria-label="音量" />
+            </div>
+            <button id="radio-btn" class="pill radio-btn" type="button" aria-expanded="false" aria-controls="radio-pop">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6l10-2v11.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="6.8" cy="17.6" r="2.3" fill="currentColor"/><circle cx="16.8" cy="15.6" r="2.3" fill="currentColor"/></svg>
+              <span class="pill-label">收音机</span>
+            </button>
+            <div class="lang lang-top" data-lang-root>
+              <button class="pill lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="语言">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 12h17M12 3.5c2.6 2.6 2.6 14.4 0 17M12 3.5c-2.6 2.6-2.6 14.4 0 17" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+                <span class="lang-current">简</span>
+              </button>
+              <ul class="lang-menu hidden" role="listbox" aria-label="语言"></ul>
+            </div>
+          </nav>
+        </header>
+
+        <!-- Radio popover -->
+        <aside id="radio-pop" class="radio-pop hidden" role="dialog" aria-label="999 收音机">
+          <div class="radio-head">
+            <div>
+              <p class="eyebrow">999 收音机</p>
+              <h2>Lucid Dreams 伴奏</h2>
+            </div>
+            <button id="radio-close" class="icon-btn" type="button" aria-label="关闭收音机">✕</button>
+          </div>
+          <p class="radio-note">就在本网页播放——为这座墓园做的深夜吉他伴奏致敬曲。</p>
+          <div class="track-list" role="radiogroup" aria-label="999 收音机">
+            <button class="track" type="button" role="radio" data-track="beat" aria-checked="true">
+              <span class="track-play" aria-hidden="true"></span>
+              <span class="track-text"><b>Lucid Dreams 伴奏</b><i>内置伴奏 · 本页直接播放</i></span>
+              <span class="track-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+            <button class="track" type="button" role="radio" data-track="rain" aria-checked="false">
+              <span class="track-play" aria-hidden="true"></span>
+              <span class="track-text"><b>雨夜氛围音</b><i>只有轻柔雨声和温暖铺底</i></span>
+              <span class="track-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+            <button class="track" type="button" role="radio" data-track="local" aria-checked="false">
+              <span class="track-play" aria-hidden="true"></span>
+              <span class="track-text"><b>本地 MP3</b><i>播放你自己的 Juice WRLD 歌曲</i></span>
+              <span class="track-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+          </div>
+          <div class="radio-local">
+            <div class="local-row">
+              <label class="local-import" for="mp3-input">导入本地 MP3</label>
+              <input id="mp3-input" type="file" accept="audio/*" hidden />
+              <button id="mp3-play" class="icon-btn mp3-play" type="button" disabled aria-label="播放本地音乐">▶</button>
+            </div>
+            <p id="mp3-name" class="mp3-name">还没有导入音乐。选一首你自己的 Juice WRLD MP3，就在这里播放。</p>
+            <input id="mp3-seek" class="mp3-seek" type="range" min="0" max="1000" value="0" disabled aria-label="本地音乐进度" />
+          </div>
+          <p class="radio-ext">
+            <span class="radio-ext-label">原曲收听：</span>
+            <a href="https://open.spotify.com/search/Juice%20WRLD%20Lucid%20Dreams" target="_blank" rel="noopener noreferrer">Spotify</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://music.apple.com/search?term=Juice%20WRLD%20Lucid%20Dreams" target="_blank" rel="noopener noreferrer">Apple Music</a>
+            <span aria-hidden="true">·</span>
+            <a class="ext-yt" href="https://www.youtube.com/watch?v=mzB1VGEGcSU" target="_blank" rel="noopener noreferrer">YouTube 官方 MV</a>
+          </p>
+        </aside>
+
+        <!-- Status + progress -->
+        <div class="bottom-ui">
+          <p id="whisper" class="whisper" aria-live="polite"></p>
+          <div id="progress" class="progress" aria-live="polite">
+            <span id="progress-text" class="progress-text">已点亮 0/5 盏守夜灯</span>
+            <span id="orb-row" class="orb-row" aria-hidden="true"></span>
+          </div>
+          <button id="pass-btn" class="pass-btn" type="button" disabled>
+            <span>生成 999 守夜票根</span>
+          </button>
+          <p id="global-count" class="global-count">全球 999 守夜灯 · 正在连线…</p>
           <p id="hint" class="hint"></p>
         </div>
-        <aside id="tasks" class="tasks hidden">
-          <header>
-            <h2>墓前的事</h2>
-            <button id="close-tasks" type="button">合上</button>
-          </header>
-          <p class="tasks-lead">每完成一件，夜里就会多亮一盏灯。进度只留在你这台设备上。</p>
-          <ol id="task-list"></ol>
-        </aside>
       </section>
 
-      <aside id="mv-dock" class="mv-dock hidden">
-        <p>官方 MV · Lucid Dreams</p>
-        <iframe
-          id="yt-player"
-          src="https://www.youtube.com/embed/mzB1VGEGcSU?enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=mzB1VGEGcSU"
-          title="Juice WRLD - Lucid Dreams (Official Music Video)"
-          referrerpolicy="strict-origin-when-cross-origin"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowfullscreen
-        ></iframe>
-        <p id="mv-status" class="mv-status" hidden>官方播放器暂时无法在这里播放。可以在 YouTube 打开官方 MV。</p>
-        <a href="https://www.youtube.com/watch?v=mzB1VGEGcSU" target="_blank" rel="noopener noreferrer">在 YouTube 打开</a>
-      </aside>
+      <!-- Entry veil -->
+      <section id="gate" class="gate">
+        <div class="gate-grain" aria-hidden="true"></div>
+        <div class="lang lang-gate" data-lang-root>
+          <button class="pill lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="语言">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 12h17M12 3.5c2.6 2.6 2.6 14.4 0 17M12 3.5c-2.6 2.6-2.6 14.4 0 17" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+            <span class="lang-current">简体中文</span>
+            <span class="lang-caret" aria-hidden="true">▾</span>
+          </button>
+          <ul class="lang-menu hidden" role="listbox" aria-label="语言"></ul>
+        </div>
+        <div class="gate-inner">
+          <p class="gate-kicker">JUICE WRLD · 纪念</p>
+          <h1 class="gate-999">999</h1>
+          <p class="gate-sub">999 Club · 午夜守夜墓园</p>
+          <button id="enter" class="enter-btn" type="button">
+            <span>划开夜色，进入墓园</span>
+            <small>Enter the Vigil</small>
+          </button>
+          <p class="gate-note">进入后会响起轻柔的音乐，可随时在顶部暂停。</p>
+        </div>
+      </section>
+
+      <!-- Film modal -->
+      <div id="film-modal" class="modal film-modal hidden" role="dialog" aria-modal="true" aria-label="999 纪念短片">
+        <div class="modal-backdrop" data-close="film"></div>
+        <div class="film-frame">
+          <div class="film-head">
+            <p class="eyebrow">999 纪念短片 · MEMORIAL FILM</p>
+            <button id="film-close" class="icon-btn" type="button" aria-label="关闭短片">✕</button>
+          </div>
+          <video
+            id="film-video"
+            class="film-video"
+            src="%BASE_URL%assets/intro-anime.mp4"
+            playsinline
+            webkit-playsinline
+            preload="metadata"
+            controls
+            aria-label="动漫纪念短片：Juice WRLD 与刻有 999 的红杯"
+          ></video>
+        </div>
+      </div>
+
+      <!-- Vigil pass modal -->
+      <div id="pass-modal" class="modal pass-modal hidden" role="dialog" aria-modal="true" aria-label="999 守夜纪念票根">
+        <div class="modal-backdrop" data-close="pass"></div>
+        <div class="pass-frame">
+          <button id="pass-close" class="icon-btn pass-close" type="button" aria-label="关闭票根">✕</button>
+          <img id="pass-img" class="pass-img" alt="999 守夜纪念票根预览" />
+          <div class="pass-actions">
+            <a id="pass-download" class="pass-download" download="999-vigil-pass.png">保存纪念票根 (PNG)</a>
+          </div>
+        </div>
+      </div>
     </div>
     <script type="module" src="./src/main.js"></script>
   </body>
