@@ -1,0 +1,431 @@
+:root {
+  --ink: #1a100c;
+  --paper: #e6d3c0;
+  --muted: #c4a48a;
+  --ember: #b5683d;
+  --clay: #8a4630;
+  --lamp: #d7a15a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Songti SC", serif;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.gate,
+.intro,
+.tomb {
+  position: fixed;
+  inset: 0;
+}
+
+.gate {
+  display: grid;
+  place-content: center;
+  gap: 0.7rem;
+  padding: 2rem;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(138, 70, 48, 0.28), transparent 42%),
+    linear-gradient(180deg, #241610, #120c09);
+}
+
+.gate-kicker,
+.gate-note,
+.period-label,
+.hint,
+.tasks-lead {
+  color: var(--muted);
+}
+
+.gate h1 {
+  margin: 0;
+  font-size: clamp(2.4rem, 8vw, 5rem);
+  letter-spacing: 0.04em;
+  font-weight: 500;
+}
+
+.gate-copy,
+.gate-note {
+  margin: 0;
+}
+
+.gate button,
+.skip,
+.tasks button,
+.task-action {
+  border: 1px solid rgba(230, 211, 192, 0.35);
+  background: rgba(26, 16, 12, 0.55);
+  color: var(--paper);
+  border-radius: 999px;
+  padding: 0.7rem 1.3rem;
+}
+
+.gate button {
+  justify-self: center;
+  margin-top: 0.6rem;
+}
+
+.intro {
+  overflow: hidden;
+  background: #1a100c;
+}
+
+#haze,
+#water,
+.flash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.grade {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 45%, rgba(181, 104, 61, 0.18), transparent 46%),
+    linear-gradient(180deg, rgba(42, 24, 16, 0.28), rgba(26, 16, 12, 0.55));
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.figure-bg,
+.cup-bg,
+.figure,
+.cup {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 1.4s ease, transform 4.2s ease;
+}
+
+.figure-bg,
+.cup-bg {
+  object-fit: cover;
+  filter: blur(26px) brightness(0.48) saturate(0.7);
+  transform: scale(1.12);
+}
+
+.figure,
+.cup {
+  object-fit: contain;
+  object-position: center;
+  filter: saturate(0.78) contrast(0.92) brightness(0.86);
+  transform: scale(1);
+}
+
+.figure.show,
+.figure-bg.show,
+.cup.show,
+.cup-bg.show {
+  opacity: 1;
+}
+
+.mv-dock {
+  position: fixed;
+  left: 0.8rem;
+  bottom: 0.8rem;
+  z-index: 8;
+  width: 280px;
+  padding: 0.45rem 0.45rem 0.55rem;
+  background: rgba(18, 12, 9, 0.88);
+  border: 1px solid rgba(230, 211, 192, 0.18);
+  border-radius: 14px;
+}
+
+.mv-dock p,
+.mv-dock a {
+  display: block;
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.mv-dock a {
+  margin: 0.35rem 0 0;
+  color: var(--paper);
+}
+
+.mv-status {
+  margin: 0.35rem 0 0;
+  color: var(--paper);
+  font-size: 0.82rem;
+}
+
+.mv-dock iframe {
+  display: block;
+  width: 280px;
+  height: 158px;
+  border: 0;
+  background: #000;
+}
+
+.nine {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 28vh;
+  letter-spacing: -0.04em;
+  line-height: 0.8;
+  color: #c98452;
+  background: #1a100c;
+  opacity: 0;
+  transform: scale(0.45);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fade {
+  position: absolute;
+  inset: 0;
+  background: #120c09;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+  z-index: 4;
+}
+
+.fade.on {
+  opacity: 1;
+}
+
+.skip {
+  position: absolute;
+  right: 1rem;
+  bottom: 12.5rem;
+  z-index: 3;
+}
+
+.tomb {
+  background: #070605;
+  overflow: hidden;
+}
+
+.scene,
+.tomb-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.tomb-art {
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(0.82) brightness(0.92);
+  transition: object-position 0.4s ease, transform 0.4s ease;
+}
+
+.tomb.dawn .tomb-art {
+  filter: saturate(0.7) brightness(0.78) sepia(0.18);
+}
+
+.tomb.dusk .tomb-art {
+  filter: saturate(0.78) brightness(0.62) sepia(0.38);
+}
+
+.tomb.night .tomb-art {
+  filter: saturate(0.45) brightness(0.58) contrast(1.05);
+}
+
+.tomb.tasks-open .tomb-art {
+  object-position: 32% center;
+}
+
+.lamps,
+.flowers,
+.tomb-hit {
+  position: absolute;
+}
+
+.lamp {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #5a4634;
+  box-shadow: none;
+  opacity: 0.35;
+}
+
+.lamp.on {
+  background: var(--lamp);
+  opacity: 1;
+  box-shadow: 0 0 28px 16px rgba(215, 161, 90, 0.38);
+}
+
+.flowers {
+  left: 1rem;
+  top: 5.6rem;
+  padding: 0.4rem 0.8rem;
+  background: rgba(26, 16, 12, 0.55);
+  border-radius: 999px;
+  color: var(--paper);
+  z-index: 3;
+}
+
+.tomb-hit {
+  left: 34%;
+  top: 26%;
+  width: 32%;
+  height: 50%;
+  border: 0;
+  background: transparent;
+}
+
+.tomb.portrait .tomb-hit {
+  left: 20%;
+  top: 28%;
+  width: 60%;
+  height: 46%;
+}
+
+.flash {
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hud {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  top: 1rem;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.period-label,
+.hint {
+  margin: 0 0 0.35rem;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+.tasks {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: min(340px, 92vw);
+  overflow: auto;
+  padding: 1rem 1rem 1.4rem;
+  background: rgba(18, 12, 9, 0.94);
+  border-left: 1px solid rgba(230, 211, 192, 0.16);
+}
+
+.tasks header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.tasks h2 {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 500;
+}
+
+.tasks ol {
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.8rem;
+}
+
+.task {
+  padding: 0.85rem 0.9rem;
+  border: 1px solid rgba(230, 211, 192, 0.12);
+  border-radius: 16px;
+  background: rgba(36, 22, 16, 0.7);
+}
+
+.task h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.task p {
+  margin: 0 0 0.7rem;
+  color: var(--muted);
+}
+
+.task.done {
+  opacity: 0.72;
+}
+
+.task input,
+.task textarea {
+  width: 100%;
+  margin-bottom: 0.6rem;
+  border: 1px solid rgba(230, 211, 192, 0.2);
+  border-radius: 12px;
+  background: #1a100c;
+  color: var(--paper);
+  padding: 0.65rem 0.75rem;
+  font: inherit;
+}
+
+@media (max-width: 720px) {
+  .nine {
+    font-size: 34vh;
+  }
+
+  .tasks {
+    top: auto;
+    left: 0;
+    width: 100%;
+    max-height: 38vh;
+    border-left: 0;
+    border-top: 1px solid rgba(230, 211, 192, 0.16);
+  }
+
+  .tomb.tasks-open .tomb-art {
+    object-position: center 28%;
+    transform: translateY(-12%);
+  }
+
+  .tomb.portrait.tasks-open .tomb-hit {
+    top: 16%;
+  }
+
+  .mv-dock {
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: 0.6rem;
+    width: auto;
+  }
+
+  .mv-dock iframe {
+    width: 100%;
+    height: 120px;
+  }
+
+  .tomb.tasks-open .tasks {
+    bottom: 210px;
+    max-height: calc(100vh - 280px);
+  }
+}

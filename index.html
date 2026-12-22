@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#1a100c" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>JuiceWrldstomb</title>
+    <meta property="og:title" content="JuiceWrldstomb" />
+    <meta property="og:image" content="%BASE_URL%og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="description"
+      content="JuiceWrldstomb：一座给 Juice WRLD 的纪念页。先走过一段迷离的开场，再来到会随你当地时间变换昼夜的墓前。"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <section id="gate" class="gate">
+        <p class="gate-kicker">a quiet visit</p>
+        <h1>JuiceWrldstomb</h1>
+        <p class="gate-copy">点一下，走进这段纪念。</p>
+        <button id="enter" type="button">进入</button>
+        <p class="gate-note">进入后，会用 YouTube 官方播放器播放《Lucid Dreams》官方 MV。请打开声音。</p>
+      </section>
+
+      <section id="intro" class="intro hidden" aria-hidden="true">
+        <canvas id="haze"></canvas>
+        <div class="grade"></div>
+        <img id="figure-bg" class="figure-bg" src="%BASE_URL%assets/juice-anime.jpg" alt="" />
+        <img id="figure" class="figure" src="%BASE_URL%assets/juice-anime.jpg" alt="动漫风格的 Juice WRLD，倒立着微笑，手里拿着刻有 999 的红杯" />
+        <img id="cup-bg" class="cup-bg" src="%BASE_URL%assets/red-cup-999.jpg" alt="" />
+        <img id="cup" class="cup" src="%BASE_URL%assets/red-cup-999.jpg" alt="刻着 999 的红杯，清水正慢慢倒出" />
+        <canvas id="water"></canvas>
+        <div id="nine" class="nine">999</div>
+        <div id="fade" class="fade"></div>
+        <button id="skip" class="skip" type="button">跳过开场</button>
+      </section>
+
+      <section id="tomb" class="tomb hidden" aria-live="polite">
+        <div id="scene" class="scene">
+          <img id="tomb-art" class="tomb-art" alt="Juice WRLD 的纪念墓园" />
+          <div id="lamps" class="lamps"></div>
+          <div id="flowers" class="flowers" hidden>花已经放在墓前。</div>
+          <button id="tomb-hit" class="tomb-hit" type="button" aria-label="点击墓碑，开始任务"></button>
+        </div>
+        <canvas id="flash" class="flash"></canvas>
+        <div class="hud">
+          <p id="period-label" class="period-label"></p>
+          <p id="hint" class="hint"></p>
+        </div>
+        <aside id="tasks" class="tasks hidden">
+          <header>
+            <h2>墓前的事</h2>
+            <button id="close-tasks" type="button">合上</button>
+          </header>
+          <p class="tasks-lead">每完成一件，夜里就会多亮一盏灯。进度只留在你这台设备上。</p>
+          <ol id="task-list"></ol>
+        </aside>
+      </section>
+
+      <aside id="mv-dock" class="mv-dock hidden">
+        <p>官方 MV · Lucid Dreams</p>
+        <iframe
+          id="yt-player"
+          src="https://www.youtube.com/embed/mzB1VGEGcSU?enablejsapi=1&playsinline=1&rel=0&loop=1&playlist=mzB1VGEGcSU"
+          title="Juice WRLD - Lucid Dreams (Official Music Video)"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowfullscreen
+        ></iframe>
+        <p id="mv-status" class="mv-status" hidden>官方播放器暂时无法在这里播放。可以在 YouTube 打开官方 MV。</p>
+        <a href="https://www.youtube.com/watch?v=mzB1VGEGcSU" target="_blank" rel="noopener noreferrer">在 YouTube 打开</a>
+      </aside>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
