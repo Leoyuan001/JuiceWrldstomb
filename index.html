@@ -29,15 +29,19 @@
       </section>
 
       <section id="intro" class="intro hidden" aria-hidden="true">
-        <canvas id="haze"></canvas>
-        <div class="grade"></div>
-        <img id="figure-bg" class="figure-bg" src="%BASE_URL%assets/juice-anime.jpg" alt="" />
-        <img id="figure" class="figure" src="%BASE_URL%assets/juice-anime.jpg" alt="动漫风格的 Juice WRLD，倒立着微笑，手里拿着刻有 999 的红杯" />
-        <img id="cup-bg" class="cup-bg" src="%BASE_URL%assets/red-cup-999.jpg" alt="" />
-        <img id="cup" class="cup" src="%BASE_URL%assets/red-cup-999.jpg" alt="刻着 999 的红杯，清水正慢慢倒出" />
-        <canvas id="water"></canvas>
-        <div id="nine" class="nine">999</div>
-        <div id="fade" class="fade"></div>
+        <video
+          id="intro-video"
+          class="intro-video"
+          src="%BASE_URL%assets/intro-anime.mp4"
+          autoplay
+          muted
+          playsinline
+          webkit-playsinline
+          preload="auto"
+          disablepictureinpicture
+          aria-label="动漫开场：倒立的 Juice WRLD 拿着刻有 999 的红杯，清水缓缓倒出，镜头推向红杯上的 999"
+        ></video>
+        <div id="intro-shade" class="intro-shade"></div>
         <button id="skip" class="skip" type="button">跳过开场</button>
       </section>
 
@@ -49,6 +53,7 @@
           <button id="tomb-hit" class="tomb-hit" type="button" aria-label="点击墓碑，开始任务"></button>
         </div>
         <canvas id="flash" class="flash"></canvas>
+        <button id="replay" class="replay" type="button">重播开场</button>
         <div class="hud">
           <p id="period-label" class="period-label"></p>
           <p id="hint" class="hint"></p>

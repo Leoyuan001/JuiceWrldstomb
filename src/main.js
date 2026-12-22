@@ -38,14 +38,9 @@ const TASKS = [
 const gate = document.querySelector("#gate");
 const intro = document.querySelector("#intro");
 const tomb = document.querySelector("#tomb");
-const figure = document.querySelector("#figure");
-const figureBg = document.querySelector("#figure-bg");
-const cup = document.querySelector("#cup");
-const cupBg = document.querySelector("#cup-bg");
-const nine = document.querySelector("#nine");
-const fade = document.querySelector("#fade");
-const haze = document.querySelector("#haze");
-const water = document.querySelector("#water");
+const introVideo = document.querySelector("#intro-video");
+const skipButton = document.querySelector("#skip");
+const replayButton = document.querySelector("#replay");
 const flash = document.querySelector("#flash");
 const tombArt = document.querySelector("#tomb-art");
 const lampsEl = document.querySelector("#lamps");
@@ -63,9 +58,9 @@ const state = {
   pointer: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
   hunting: false,
   found: new Set(),
-  introTimers: [],
   silenceTimer: 0,
-  introStartedAt: 0,
+  introLeaving: false,
+  leaveTimer: 0,
 };
 
 function loadProgress() {
@@ -100,7 +95,7 @@ function periodCopy(period) {
     dawn: "当地正是清晨。天刚亮，墓园还带着一点雾。",
     day: "当地正是白天。墓园被自然光照着。",
     dusk: "当地正是黄昏。暖色还在，灯也开始有用。",
-    night: "当地正是夜里。先用你的手电照着墓。点墓碑，开始任务。",
+    night: "当地正是夜里。先用你的手电照着墓。",
   }[period];
 }
 
@@ -117,52 +112,6 @@ function resizeCanvas(canvas) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   return ctx;
-}
-
-function drawHaze(time) {
-  const ctx = resizeCanvas(haze);
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  for (let i = 0; i < 28; i += 1) {
-    const x = (Math.sin(time / 1800 + i) * 0.5 + 0.5) * window.innerWidth;
-    const y = (Math.cos(time / 2200 + i * 0.7) * 0.5 + 0.5) * window.innerHeight;
-    const r = 80 + (i % 5) * 28;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-    g.addColorStop(0, "rgba(181, 104, 61, 0.10)");
-    g.addColorStop(1, "rgba(26, 16, 12, 0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-const drops = Array.from({ length: 16 }, (_, i) => ({
-  x: 0.68 + (i % 4) * 0.018,
-  y: 0.48 + i * 0.018,
-  speed: 0.001 + (i % 4) * 0.00035,
-  size: 2 + (i % 3),
-}));
-
-function drawWater() {
-  const ctx = resizeCanvas(water);
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  if (!cup.classList.contains("show")) return;
-  drops.forEach((drop) => {
-    drop.y += drop.speed;
-    if (drop.y > 0.92) drop.y = 0.46;
-    ctx.fillStyle = "rgba(230, 211, 192, 0.55)";
-    ctx.beginPath();
-    ctx.ellipse(
-      drop.x * window.innerWidth,
-      drop.y * window.innerHeight,
-      drop.size,
-      drop.size * 1.8,
-      0.3,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  });
 }
 
 function lampPositions() {
@@ -291,7 +240,7 @@ function completeTask(id) {
   renderTasks();
   hint.textContent =
     state.period === "night" || state.period === "dusk"
-      ? "移动手电。点墓碑，开始任务。"
+      ? "移动手电，点墓碑开始任务。"
       : "点墓碑，开始任务。";
 }
 
@@ -322,10 +271,10 @@ function onTaskAction(id, item) {
   completeTask(id);
 }
 
-function showTomb() {
-  intro.classList.add("hidden");
-  fade.classList.remove("on");
-  tomb.classList.remove("hidden");
+const CROSSFADE_MS = 1100;
+const CROSSFADE_LEAD_S = 1.0;
+
+function prepareTomb() {
   state.period = periodFromHour(currentHour());
   const portrait = window.innerHeight > window.innerWidth;
   tomb.className = `tomb ${state.period}${portrait ? " portrait" : ""}`;
@@ -333,74 +282,70 @@ function showTomb() {
   periodLabel.textContent = periodCopy(state.period);
   hint.textContent =
     state.period === "night" || state.period === "dusk"
-      ? "移动手电。点墓碑，开始任务。"
+      ? "移动手电，点墓碑开始任务。"
       : "点墓碑，开始任务。";
   renderLamps();
   renderTasks();
 }
 
-function figureTransform(scale, sway) {
-  const lift = window.innerWidth <= 720 ? -16 : 0;
-  return `translateY(${lift}%) rotate(${sway}deg) scale(${scale})`;
+function finishIntro() {
+  window.clearTimeout(state.leaveTimer);
+  state.introLeaving = false;
+  introVideo.pause();
+  intro.classList.add("hidden");
+  intro.classList.remove("leaving");
+  intro.setAttribute("aria-hidden", "true");
+  skipButton.classList.add("gone");
 }
 
-function clearIntroTimers() {
-  state.introTimers.forEach((id) => window.clearTimeout(id));
-  state.introTimers = [];
-}
-
-function later(ms, fn) {
-  state.introTimers.push(window.setTimeout(fn, ms));
+// Crossfade: reveal the tomb underneath, then fade the video layer out over it.
+function leaveIntro(duration = CROSSFADE_MS) {
+  if (state.introLeaving || intro.classList.contains("hidden")) return;
+  state.introLeaving = true;
+  tomb.classList.remove("hidden");
+  prepareTomb();
+  skipButton.classList.add("gone");
+  intro.style.setProperty("--crossfade", `${duration}ms`);
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => intro.classList.add("leaving"));
+  });
+  state.leaveTimer = window.setTimeout(finishIntro, duration + 60);
 }
 
 function playIntro() {
+  window.clearTimeout(state.leaveTimer);
+  state.introLeaving = false;
   gate.classList.add("hidden");
-  intro.classList.remove("hidden");
+  tomb.classList.add("hidden");
+  tasksPanel.classList.add("hidden");
+  tomb.classList.remove("tasks-open");
+  intro.classList.remove("hidden", "leaving");
   intro.setAttribute("aria-hidden", "false");
-  figure.classList.add("show");
-  figureBg.classList.add("show");
-  figure.style.transform = figureTransform(1, 0);
-  state.introStartedAt = performance.now();
-
-  later(3200, () => {
-    cup.classList.add("show");
-    cupBg.classList.add("show");
-    figure.style.opacity = "0";
-    figureBg.style.opacity = "0";
-  });
-  later(7600, () => {
-    cup.style.transform = "scale(1.85)";
-  });
-  later(11800, () => {
-    cup.classList.remove("show");
-    cupBg.classList.remove("show");
-    figure.classList.remove("show");
-    figureBg.classList.remove("show");
-    nine.style.transition = "opacity 1.2s ease, transform 2.6s ease";
-    nine.style.opacity = "1";
-    nine.style.transform = "scale(1)";
-  });
-  later(14200, () => {
-    nine.style.fontSize = window.innerWidth <= 720 ? "92vh" : "118vh";
-    nine.style.transform = "scale(1)";
-  });
-  later(16400, () => {
-    fade.classList.add("on");
-  });
-  later(18000, showTomb);
+  skipButton.classList.remove("gone");
+  try {
+    introVideo.currentTime = 0;
+  } catch {}
+  const attempt = introVideo.play();
+  if (attempt && typeof attempt.catch === "function") {
+    attempt.catch(() => {
+      window.setTimeout(() => {
+        if (introVideo.paused && !state.introLeaving) leaveIntro();
+      }, 2500);
+    });
+  }
 }
 
+introVideo.addEventListener("timeupdate", () => {
+  if (state.introLeaving || intro.classList.contains("hidden")) return;
+  const d = introVideo.duration;
+  if (!Number.isFinite(d) || d <= 0) return;
+  if (d - introVideo.currentTime <= CROSSFADE_LEAD_S) leaveIntro(CROSSFADE_MS);
+});
+
+introVideo.addEventListener("ended", () => leaveIntro(CROSSFADE_MS));
+introVideo.addEventListener("error", () => leaveIntro(400));
+
 function loop(time) {
-  if (!intro.classList.contains("hidden")) {
-    drawHaze(time);
-    drawWater();
-    if (figure.classList.contains("show")) {
-      const elapsed = time - state.introStartedAt;
-      const sway = Math.sin(elapsed / 1400) * 1.4;
-      const zoom = 1.02 + Math.min(Math.max(elapsed, 0), 7000) / 7000 * 0.06;
-      figure.style.transform = figureTransform(Math.min(zoom, 1.04), sway);
-    }
-  }
   if (!tomb.classList.contains("hidden")) drawFlash();
   requestAnimationFrame(loop);
 }
@@ -411,10 +356,11 @@ document.querySelector("#enter").addEventListener("click", () => {
   playIntro();
 });
 
-document.querySelector("#skip").addEventListener("click", () => {
-  clearIntroTimers();
-  fade.classList.add("on");
-  window.setTimeout(showTomb, 700);
+skipButton.addEventListener("click", () => leaveIntro(800));
+
+replayButton.addEventListener("click", () => {
+  mvDock.classList.remove("hidden");
+  playIntro();
 });
 
 document.querySelector("#tomb-hit").addEventListener("click", () => {

@@ -69,6 +69,7 @@ button {
 
 .gate button,
 .skip,
+.replay,
 .tasks button,
 .task-action {
   border: 1px solid rgba(230, 211, 192, 0.35);
@@ -86,59 +87,40 @@ button {
 .intro {
   overflow: hidden;
   background: #1a100c;
+  z-index: 6;
+  opacity: 1;
+  transition: opacity var(--crossfade, 1100ms) ease-in-out;
 }
 
-#haze,
-#water,
+.intro.leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: #1a100c;
+  filter: saturate(0.92) brightness(0.94);
+}
+
+/* soft matte vignette so the video sits in the page's hazy palette */
+.intro-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 58%, rgba(18, 12, 9, 0.42) 100%);
+}
+
 .flash {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.grade {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 50% 45%, rgba(181, 104, 61, 0.18), transparent 46%),
-    linear-gradient(180deg, rgba(42, 24, 16, 0.28), rgba(26, 16, 12, 0.55));
-  mix-blend-mode: multiply;
-  pointer-events: none;
-}
-
-.figure-bg,
-.cup-bg,
-.figure,
-.cup {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 1.4s ease, transform 4.2s ease;
-}
-
-.figure-bg,
-.cup-bg {
-  object-fit: cover;
-  filter: blur(26px) brightness(0.48) saturate(0.7);
-  transform: scale(1.12);
-}
-
-.figure,
-.cup {
-  object-fit: contain;
-  object-position: center;
-  filter: saturate(0.78) contrast(0.92) brightness(0.86);
-  transform: scale(1);
-}
-
-.figure.show,
-.figure-bg.show,
-.cup.show,
-.cup-bg.show {
-  opacity: 1;
 }
 
 .mv-dock {
@@ -180,41 +162,39 @@ button {
   background: #000;
 }
 
-.nine {
+.skip,
+.replay {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 28vh;
-  letter-spacing: -0.04em;
-  line-height: 0.8;
-  color: #c98452;
-  background: #1a100c;
+  top: calc(1rem + env(safe-area-inset-top, 0px));
+  right: calc(1rem + env(safe-area-inset-right, 0px));
+  z-index: 7;
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  background: rgba(26, 16, 12, 0.42);
+  border-color: rgba(230, 211, 192, 0.28);
+  transition: opacity 0.4s ease, background 0.2s ease;
+}
+
+.skip:hover,
+.replay:hover {
+  background: rgba(26, 16, 12, 0.7);
+}
+
+.skip.gone {
   opacity: 0;
-  transform: scale(0.45);
   pointer-events: none;
-  z-index: 2;
 }
 
-.fade {
-  position: absolute;
-  inset: 0;
-  background: #120c09;
+.replay {
+  z-index: 5;
+}
+
+.tomb.tasks-open .replay {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 1.4s ease;
-  z-index: 4;
-}
-
-.fade.on {
-  opacity: 1;
-}
-
-.skip {
-  position: absolute;
-  right: 1rem;
-  bottom: 12.5rem;
-  z-index: 3;
 }
 
 .tomb {
@@ -390,10 +370,6 @@ button {
 }
 
 @media (max-width: 720px) {
-  .nine {
-    font-size: 34vh;
-  }
-
   .tasks {
     top: auto;
     left: 0;
@@ -410,6 +386,12 @@ button {
 
   .tomb.portrait.tasks-open .tomb-hit {
     top: 16%;
+  }
+
+  .skip,
+  .replay {
+    padding: 0.42rem 0.85rem;
+    font-size: 0.84rem;
   }
 
   .mv-dock {
