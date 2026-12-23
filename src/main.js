@@ -2,11 +2,11 @@ import { LANGS, detectLang, saveLang, t } from "./i18n.js";
 import { ALBUMS, createAudioEngine } from "./audio.js";
 import { createPuzzle, puzzleGrid } from "./puzzle.js";
 import { createEarth } from "./earth.js";
-import { lightCountry } from "./api.js";
+import { claimVigil, getStats, lightCountry, setApiBase } from "./api.js";
 import { countryName, guessCountryFromTimezone } from "./countries.js";
 import { renderVigilPass } from "./pass.js";
 import { createLanternCarry, createLanternField } from "./lanterns.js";
-import { layoutCoverScene, paintExtendedScene } from "./scene.js";
+import { layoutCoverScene, layoutPortraitScene, paintExtendedScene } from "./scene.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SAVE_KEY = "juicewrldstomb-v4";
@@ -16,6 +16,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
 const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const skipLight = params.get("nolight") === "1";
+if (localPreview && params.get("api")) setApiBase(params.get("api"));
 
 const TOMB_SCENE = {
   src: BASE + "assets/tomb-dusk-wide.jpg",
@@ -48,18 +49,28 @@ function freshState() {
     placed: ALBUMS.map(() => Array(n).fill(false)),
     done: [false, false, false, false],
     unlocked: null,
+    playingSong: null,
+    songOn: false,
     muted: false,
     volume: 0.7,
     pieceCount: n,
     sealFlipped: false,
     lanternsGathered: false,
     passIssued: false,
+    passNumber: null,
   };
 }
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
-    if (raw && Array.isArray(raw.done)) return { ...freshState(), ...raw };
+    if (raw && Array.isArray(raw.done)) {
+      const next = { ...freshState(), ...raw };
+      if (raw.songOn === undefined) {
+        next.songOn = !!next.unlocked;
+        next.playingSong = next.unlocked;
+      }
+      return next;
+    }
   } catch {}
   return freshState();
 }
@@ -67,9 +78,14 @@ function loadState() {
 let lang = detectLang();
 let state = loadState();
 if (localPreview && params.get("unlockAll") === "1") {
+  const alreadyUnlocked = state.done.every(Boolean);
   state.done = [true, true, true, true];
   state.placed = ALBUMS.map(() => Array(state.placed[0].length).fill(true));
   state.unlocked = "fd";
+  if (!alreadyUnlocked) {
+    state.playingSong = "fd";
+    state.songOn = true;
+  }
 }
 
 const audio = createAudioEngine();
@@ -90,6 +106,9 @@ const hint = $("#hint");
 const nowPlaying = $("#now-playing");
 
 let sceneKey = "land";
+let lastPlaced = null;
+let introFillTimer = 0;
+let tributeClosing = false;
 let introLeaving = false;
 let leaveTimer = 0;
 let finaleStarted = false;
@@ -147,6 +166,13 @@ function refreshCopy() {
   $("#pass-download").textContent = T("passSave");
   $("#pass-img").alt = T("passAlt");
   $("#finale-back").textContent = T("finaleBack");
+  $$(".songs-toggle").forEach((btn) => {
+    btn.textContent = T("songs");
+    btn.setAttribute("aria-label", T("songsTitle"));
+  });
+  $("#song-panel-title").textContent = T("songsTitle");
+  $("#song-panel-close").textContent = T("songClose");
+  renderSongControls();
   $("#rank-title").textContent = T("ranking");
   tombArt.alt = T("tombAlt");
   $("#mic-hit").setAttribute("aria-label", T("micAria"));
@@ -169,9 +195,19 @@ function updateHint() {
   else hint.textContent = T("hintShard");
 }
 
+function albumUnlocked(id) {
+  const index = ALBUMS.findIndex((album) => album.id === id);
+  return index >= 0 && !!state.done[index];
+}
+
 function updateNowPlaying() {
-  const album = ALBUMS.find((a) => a.id === (audio.current || state.unlocked));
-  if (!album) {
+  const album = state.songOn ? ALBUMS.find((a) => a.id === state.playingSong) : null;
+  if (!album || !albumUnlocked(album.id)) {
+    if (state.done.some(Boolean)) {
+      nowPlaying.classList.remove("hidden");
+      nowPlaying.textContent = T("songsIdle");
+      return;
+    }
     nowPlaying.classList.add("hidden");
     return;
   }
@@ -179,13 +215,129 @@ function updateNowPlaying() {
   nowPlaying.textContent = T("nowPlaying", { song: album.song, album: album.album }) + " — " + T("signature", { album: album.album });
 }
 
+function syncSongPlayback() {
+  if (state.songOn && state.playingSong && albumUnlocked(state.playingSong)) audio.playAlbum(state.playingSong);
+  else audio.stop();
+  updateNowPlaying();
+  renderSongControls();
+}
+
+function setSong(id, on) {
+  if (!albumUnlocked(id)) return;
+  if (on) {
+    state.playingSong = id;
+    state.songOn = true;
+  } else if (state.playingSong === id || !state.playingSong) {
+    state.songOn = false;
+  }
+  save();
+  syncSongPlayback();
+}
+
+function renderSongControls() {
+  const list = $("#song-list");
+  if (!list) return;
+  list.innerHTML = "";
+  ALBUMS.forEach((album, index) => {
+    const unlocked = !!state.done[index];
+    const playing = unlocked && state.songOn && state.playingSong === album.id;
+    const row = document.createElement("div");
+    row.className = "song-row" + (unlocked ? "" : " locked") + (playing ? " playing" : "");
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "song-pick";
+    pick.disabled = !unlocked;
+    pick.innerHTML = `<span class="song-name"></span><span class="song-album"></span>`;
+    pick.querySelector(".song-name").textContent = album.song;
+    pick.querySelector(".song-album").textContent = unlocked ? T("songSignature", { album: album.album }) : T("songLocked") + " · " + T("songSignature", { album: album.album });
+    pick.addEventListener("click", () => setSong(album.id, true));
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "song-switch";
+    toggle.disabled = !unlocked;
+    toggle.textContent = !unlocked ? T("songLocked") : playing ? T("songOff") : T("songPlay");
+    toggle.setAttribute("aria-label", (playing ? T("songOff") : T("songPlay")) + " · " + album.song);
+    toggle.addEventListener("click", () => setSong(album.id, !playing));
+    row.appendChild(pick);
+    row.appendChild(toggle);
+    list.appendChild(row);
+  });
+}
+
+function openSongPanel() {
+  renderSongControls();
+  const panel = $("#song-panel");
+  panel.classList.remove("hidden");
+  panel.setAttribute("aria-hidden", "false");
+  $$(".songs-toggle").forEach((btn) => btn.setAttribute("aria-expanded", "true"));
+}
+
+function closeSongPanel() {
+  const panel = $("#song-panel");
+  panel.classList.add("hidden");
+  panel.setAttribute("aria-hidden", "true");
+  $$(".songs-toggle").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+}
+
 function paintSceneFill() {
   const canvas = $("#scene-fill");
   const sc = SCENES[sceneKey] || TOMB_SCENE;
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  const layout = layoutCoverScene(sc, viewW, viewH);
+  const layout = lastPlaced || (sceneKey === "port" ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH));
   paintExtendedScene(canvas, tombArt, layout, viewW, viewH);
+}
+
+function screenBoxToStage(box, placed) {
+  return {
+    x: (box.left - placed.ox) / placed.dw,
+    y: (box.top - placed.oy) / placed.dh,
+    w: box.width / placed.dw,
+    h: box.height / placed.dh,
+  };
+}
+
+function portraitPropLayout(sc, placed, viewW, viewH) {
+  const tombBox = {
+    left: placed.ox + sc.tomb.x * placed.dw,
+    top: placed.oy + sc.tomb.y * placed.dh,
+    width: sc.tomb.w * placed.dw,
+    height: sc.tomb.h * placed.dh,
+  };
+  const micW = Math.max(46, Math.min(62, viewW * 0.15));
+  const micH = Math.max(78, micW * 2.4);
+  const mailW = Math.max(68, Math.min(96, viewW * 0.24));
+  const mailH = Math.max(72, mailW * 0.92);
+  const mic = {
+    left: Math.max(8, tombBox.left - micW - 4),
+    top: tombBox.top + tombBox.height - micH + 8,
+    width: micW,
+    height: micH,
+  };
+  const mail = {
+    left: Math.min(viewW - mailW - 8, tombBox.left + tombBox.width + 2),
+    top: tombBox.top + tombBox.height - mailH + 10,
+    width: mailW,
+    height: mailH,
+  };
+  if (mail.left < tombBox.left + tombBox.width * 0.72) {
+    mail.left = Math.min(viewW - mailW - 8, tombBox.left + tombBox.width * 0.72);
+  }
+  const shardW = Math.max(52, Math.min(78, viewW * 0.18));
+  const shardTop = Math.min(viewH - 168, Math.max(tombBox.top + tombBox.height + 10, viewH * 0.62));
+  const shard = {
+    left: viewW * 0.5 - shardW / 2,
+    top: shardTop,
+    width: shardW,
+    height: shardW * 0.82,
+  };
+  return {
+    tomb: screenBoxToStage(tombBox, placed),
+    mic: screenBoxToStage(mic, placed),
+    mail: screenBoxToStage(mail, placed),
+    shard: screenBoxToStage(shard, placed),
+    shardScreen: shard,
+  };
 }
 
 function layoutScene() {
@@ -195,7 +347,10 @@ function layoutScene() {
   if (tombArt.getAttribute("src") !== sc.src) tombArt.src = sc.src;
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  const placed = layoutCoverScene(sc, viewW, viewH);
+  const placed = portrait ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH);
+  lastPlaced = placed;
+  tomb.classList.toggle("portrait", portrait);
+  const props = portrait ? portraitPropLayout(sc, placed, viewW, viewH) : null;
   const dw = placed.dw;
   const dh = placed.dh;
   const ox = placed.ox;
@@ -219,17 +374,18 @@ function layoutScene() {
     el.style.width = box.w * 100 + "%";
     el.style.height = box.h * 100 + "%";
   };
-  place($("#tomb-hit"), sc.tomb);
-  place($("#mic-hit"), sc.mic);
-  place($("#mail-hit"), sc.mail);
+  place($("#tomb-hit"), props ? props.tomb : sc.tomb);
+  place($("#mic-hit"), props ? props.mic : sc.mic);
+  place($("#mail-hit"), props ? props.mail : sc.mail);
   $("#mic-img").src = BASE + "assets/mic-stand.webp";
   $("#mail-img").src = BASE + "assets/mailbox.webp";
-  stage.style.setProperty("--tomb-x", (sc.tomb.x + sc.tomb.w / 2) * 100 + "%");
-  stage.style.setProperty("--tomb-y", (sc.tomb.y + sc.tomb.h / 2) * 100 + "%");
+  const tombBox = props ? props.tomb : sc.tomb;
+  stage.style.setProperty("--tomb-x", (tombBox.x + tombBox.w / 2) * 100 + "%");
+  stage.style.setProperty("--tomb-y", (tombBox.y + tombBox.h / 2) * 100 + "%");
 
   const shards = $("#shards");
   shards.innerHTML = "";
-  sc.shards.forEach((sh) => {
+  sc.shards.forEach((sh, index) => {
     const el = document.createElement(sh.interactive ? "button" : "div");
     el.className = "shard" + (sh.interactive ? " interactive" : "");
     if (sh.interactive) {
@@ -237,9 +393,18 @@ function layoutScene() {
       el.setAttribute("aria-label", T("shardAria"));
       el.addEventListener("click", openPuzzle);
     }
-    el.style.left = sh.x * 100 + "%";
-    el.style.top = sh.y * 100 + "%";
-    el.style.width = sh.w * 100 + "%";
+    let box = sh;
+    if (props) {
+      const spread = (index - 2) * props.shard.w * 0.42;
+      box = {
+        x: props.shard.x + spread / placed.dw,
+        y: props.shard.y + (index % 2) * 0.012,
+        w: sh.interactive ? props.shard.w : props.shard.w * 0.62,
+      };
+    }
+    el.style.left = box.x * 100 + "%";
+    el.style.top = box.y * 100 + "%";
+    el.style.width = box.w * 100 + "%";
     el.style.transform = `rotate(${sh.r}deg)`;
     const img = document.createElement("img");
     img.src = BASE + sh.src;
@@ -260,13 +425,81 @@ function wait(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function stopIntroFill() {
+  window.clearTimeout(introFillTimer);
+  introFillTimer = 0;
+}
+
+function paintIntroFill() {
+  const canvas = $("#intro-fill");
+  if (!canvas || intro.classList.contains("hidden") || !intro.classList.contains("portrait")) return;
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  canvas.style.width = viewW + "px";
+  canvas.style.height = viewH + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#1a100c";
+  ctx.fillRect(0, 0, viewW, viewH);
+  if (introVideo.readyState < 2) return;
+  const vw = introVideo.videoWidth || 1280;
+  const vh = introVideo.videoHeight || 720;
+  const scale = Math.max(viewW / vw, viewH / vh);
+  const dw = vw * scale;
+  const dh = vh * scale;
+  ctx.save();
+  ctx.filter = "blur(18px) brightness(0.72)";
+  ctx.drawImage(introVideo, (viewW - dw) / 2, (viewH - dh) / 2, dw, dh);
+  ctx.restore();
+}
+
+function layoutIntro() {
+  const portrait = window.innerHeight > window.innerWidth;
+  intro.classList.toggle("portrait", portrait);
+  if (!portrait) {
+    introVideo.style.width = "";
+    introVideo.style.height = "";
+    introVideo.style.left = "";
+    introVideo.style.top = "";
+    introVideo.style.position = "";
+    introVideo.style.transform = "";
+    return;
+  }
+  const vw = introVideo.videoWidth || 1280;
+  const vh = introVideo.videoHeight || 720;
+  const scale = Math.min(window.innerWidth / vw, window.innerHeight / vh);
+  const w = vw * scale;
+  const h = vh * scale;
+  introVideo.style.position = "absolute";
+  introVideo.style.width = w + "px";
+  introVideo.style.height = h + "px";
+  introVideo.style.left = (window.innerWidth - w) / 2 + "px";
+  introVideo.style.top = (window.innerHeight - h) / 2 + "px";
+  introVideo.style.transform = "none";
+  paintIntroFill();
+}
+
+function startIntroFill() {
+  stopIntroFill();
+  const tick = () => {
+    if (intro.classList.contains("hidden")) return;
+    layoutIntro();
+    introFillTimer = window.setTimeout(tick, 33);
+  };
+  tick();
+}
+
 function finishIntro() {
   window.clearTimeout(leaveTimer);
+  stopIntroFill();
   introLeaving = false;
   $("#skip").classList.remove("hidden");
   introVideo.pause();
   intro.classList.add("hidden");
-  intro.classList.remove("leaving", "bridging");
+  intro.classList.remove("leaving", "bridging", "portrait");
   introVideo.style.opacity = "";
   intro.setAttribute("aria-hidden", "true");
   $("#bridge").classList.add("hidden");
@@ -278,7 +511,8 @@ function videoContentRect(video) {
   const r = video.getBoundingClientRect();
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
-  const scale = Math.max(r.width / vw, r.height / vh);
+  const contain = intro.classList.contains("portrait") || getComputedStyle(video).objectFit === "contain";
+  const scale = contain ? Math.min(r.width / vw, r.height / vh) : Math.max(r.width / vw, r.height / vh);
   const dw = vw * scale;
   const dh = vh * scale;
   return { left: r.left + (r.width - dw) / 2, top: r.top + (r.height - dh) / 2, width: dw, height: dh, scale };
@@ -730,6 +964,7 @@ function playIntro() {
   introVideo.play().catch(() => {
     window.setTimeout(() => { if (introVideo.paused && !introLeaving) leaveIntro(); }, 1800);
   });
+  startIntroFill();
 }
 
 function showTomb() {
@@ -751,7 +986,7 @@ function showTomb() {
   updateNowPlaying();
   audio.startAmbience();
   audio.fadeAmbience(1, 800);
-  if (state.unlocked) audio.playAlbum(state.unlocked);
+  syncSongPlayback();
   if (allDone() && intro.classList.contains("hidden")) maybeGatherLanterns();
 }
 
@@ -913,15 +1148,23 @@ async function playTribute() {
 }
 
 async function endTribute() {
+  if (tributeClosing || tribute.classList.contains("hidden")) return;
+  tributeClosing = true;
   tributeVideo.pause();
   tribute.classList.remove("open");
-  await wait(700);
+  await wait(280);
   tribute.classList.add("hidden");
   tribute.setAttribute("aria-hidden", "true");
   tomb.classList.remove("tribute-open");
   $("#scene-veil").classList.remove("show");
   audio.unduck();
   audio.fadeAmbience(1, 800);
+  tributeClosing = false;
+}
+
+function tributeContainsPoint(x, y) {
+  const r = tributeVideo.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
 const LANTERN_SPOTS = [
@@ -942,9 +1185,22 @@ const LANTERN_SPOTS = [
 const lanternField = createLanternField($("#lanterns"));
 const lanternCarry = createLanternCarry();
 
+function lanternAnchor(x, y) {
+  if (sceneKey !== "port" || !lastPlaced) return { x, y };
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const sx = viewW * (0.58 + (x - 0.7) * 0.7);
+  const sy = viewH * (0.22 + (y - 0.2) * 0.55);
+  return {
+    x: (sx - lastPlaced.ox) / lastPlaced.dw,
+    y: (sy - lastPlaced.oy) / lastPlaced.dh,
+  };
+}
+
 function spawnLantern(x, y, lit = true, extra = {}) {
   lanternField.resize();
-  return lanternField.add(x, y, { lit, ...extra });
+  const spot = lanternAnchor(x, y);
+  return lanternField.add(spot.x, spot.y, { lit, ...extra });
 }
 
 function restoreLanterns() {
@@ -999,7 +1255,7 @@ function letterFromMailbox() {
 }
 
 function openLetter() {
-  if (state.sealFlipped && state.passIssued) {
+  if (state.passIssued) {
     openPass();
     return;
   }
@@ -1061,8 +1317,9 @@ async function flipSeal() {
   await wait(700);
   const card = $("#letter-card");
   const stageBox = stage.getBoundingClientRect();
-  const targetX = stageBox.left + stageBox.width * 0.845;
-  const targetY = stageBox.top + stageBox.height * 0.36;
+  const lanternSpot = lanternAnchor(0.845, 0.36);
+  const targetX = stageBox.left + stageBox.width * lanternSpot.x;
+  const targetY = stageBox.top + stageBox.height * lanternSpot.y;
   const cardBox = card.getBoundingClientRect();
   const dx = targetX - (cardBox.left + cardBox.width / 2);
   const dy = targetY - (cardBox.top + cardBox.height / 2);
@@ -1305,12 +1562,33 @@ async function revealEarth() {
   save();
 }
 
+async function ensurePassNumber() {
+  if (skipLight) return state.passNumber || null;
+  const claimed = await claimVigil({ skip: false });
+  if (claimed && claimed.ok && claimed.number) {
+    state.passNumber = claimed.number;
+    save();
+    return claimed.number;
+  }
+  return state.passNumber || null;
+}
+
 async function openPass() {
   const now = new Date();
+  const number = await ensurePassNumber();
+  let country = (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang);
+  let countryLights = state.finale && state.finale.countryLights != null ? state.finale.countryLights : null;
+  if (countryLights == null) {
+    const stats = await getStats();
+    const code = stats.detectedCountry || guessCountryFromTimezone();
+    country = countryName(code, lang);
+    const row = (stats.countries || []).find((c) => c.code === code);
+    countryLights = stats.offline ? null : (row ? row.count : 0);
+  }
   const blob = await renderVigilPass({
-    number: (state.finale && state.finale.number) || 1,
-    country: (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang),
-    countryLights: (state.finale && state.finale.countryLights) || 0,
+    number,
+    country,
+    countryLights: countryLights == null ? "—" : countryLights,
     date: now.toLocaleDateString(lang),
     time: now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }),
     stamps: state.done,
@@ -1332,8 +1610,10 @@ const puzzle = createPuzzle({
   base: BASE,
   onAlbumComplete(i) {
     state.unlocked = ALBUMS[i].id;
+    state.playingSong = ALBUMS[i].id;
+    state.songOn = true;
     save();
-    audio.playAlbum(ALBUMS[i].id);
+    syncSongPlayback();
   },
   onAllComplete() {
     state.unlocked = state.unlocked || "fd";
@@ -1365,6 +1645,18 @@ $("#mic-hit").addEventListener("click", playTribute);
 $("#mail-hit").addEventListener("click", openLetter);
 tributeVideo.addEventListener("ended", endTribute);
 tributeVideo.addEventListener("error", endTribute);
+tributeVideo.addEventListener("click", (e) => e.stopPropagation());
+tributeVideo.addEventListener("pointerdown", (e) => e.stopPropagation());
+tribute.addEventListener("click", (e) => {
+  if (!tribute.classList.contains("open")) return;
+  if (tributeContainsPoint(e.clientX, e.clientY)) return;
+  endTribute();
+});
+$$(".songs-toggle").forEach((btn) => btn.addEventListener("click", openSongPanel));
+$("#song-panel-close").addEventListener("click", closeSongPanel);
+$("#song-panel").addEventListener("click", (e) => {
+  if (e.target === $("#song-panel")) closeSongPanel();
+});
 $("#letter-layer").addEventListener("click", (e) => {
   if (e.target === $("#letter-layer") && state.sealFlipped) closeLetter();
 });
@@ -1466,6 +1758,7 @@ $("#shards").addEventListener("pointerout", (e) => {
 });
 
 window.addEventListener("resize", () => {
+  if (!intro.classList.contains("hidden")) layoutIntro();
   if (!tomb.classList.contains("hidden")) {
     layoutScene();
     restoreLanterns();

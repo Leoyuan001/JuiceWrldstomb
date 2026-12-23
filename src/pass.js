@@ -243,7 +243,11 @@ export async function renderVigilPass(o) {
   spaced(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", W / 2, ty + 444, 3);
   ctx.fillStyle = "#ffffff";
   ctx.font = "600 84px " + SERIF;
-  ctx.fillText("NO. " + String(o.number || 1).padStart(6, "0"), W / 2, ty + 530);
+  const numberLabel = o.number == null
+    ? (text.unknownNumber || "NO. ——")
+    : "NO. " + String(o.number).padStart(6, "0");
+  fitFont(ctx, numberLabel, "600", 84, SERIF, tw - 140, 28);
+  ctx.fillText(numberLabel, W / 2, ty + 530);
 
   const rows = [
     [text.country || "COUNTRY", o.country || "—"],

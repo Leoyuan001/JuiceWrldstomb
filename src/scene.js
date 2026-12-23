@@ -22,6 +22,29 @@ export function requiredSceneBox(sc) {
   };
 }
 
+export function layoutPortraitScene(sc, viewW, viewH) {
+  const topReserve = 72;
+  const bottomReserve = 118;
+  const usableH = Math.max(260, viewH - topReserve - bottomReserve);
+  const tombTargetW = Math.min(viewW * 0.58, usableH * 0.46, 320);
+  const scale = tombTargetW / Math.max(1, sc.tomb.w * sc.w);
+  const dw = sc.w * scale;
+  const dh = sc.h * scale;
+  const tombCx = (sc.tomb.x + sc.tomb.w / 2) * dw;
+  const tombCy = (sc.tomb.y + sc.tomb.h * 0.46) * dh;
+  let ox = viewW * 0.5 - tombCx;
+  let oy = topReserve + usableH * 0.34 - tombCy;
+  const tombLeft = ox + sc.tomb.x * dw;
+  const tombRight = ox + (sc.tomb.x + sc.tomb.w) * dw;
+  const tombTop = oy + sc.tomb.y * dh;
+  const tombBottom = oy + (sc.tomb.y + sc.tomb.h) * dh;
+  if (tombLeft < 10) ox += 10 - tombLeft;
+  if (tombRight > viewW - 10) ox -= tombRight - (viewW - 10);
+  if (tombTop < topReserve) oy += topReserve - tombTop;
+  if (tombBottom > viewH - bottomReserve - 36) oy -= tombBottom - (viewH - bottomReserve - 36);
+  return { scale, dw, dh, ox, oy, box: requiredSceneBox(sc) };
+}
+
 export function layoutCoverScene(sc, viewW, viewH) {
   const box = requiredSceneBox(sc);
   const boxW = Math.max(1, (box.r - box.x) * sc.w);

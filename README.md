@@ -21,7 +21,10 @@ npm run dev
 
 - `?skipIntro=1` 跳过开场
 - `?unlockAll=1` 直接进入拼图完成后的墓碑状态
-- `?nolight=1` 终局只读取排名，不向线上接口点亮
+- `?nolight=1` 终局只读取排名，不向线上接口点亮，也不领取守夜编号
+- `?api=http://127.0.0.1:8787` 仅在 localhost 把接口指到本地 Worker，便于核对守夜编号
+
+守夜票根的全球顺序需要先更新 Worker 和 D1。步骤见 `worker/DEPLOY.md`。在 Worker 更新之前，票根显示未知编号，不会把每位访客都写成第 1 名。
 
 `skipIntro` 和 `unlockAll` 只在 localhost 生效。`nolight` 在预览地址上也会生效，避免写入线上计数。
 

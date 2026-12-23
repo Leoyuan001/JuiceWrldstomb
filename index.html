@@ -44,6 +44,7 @@
       </section>
 
       <section id="intro" class="intro hidden" aria-hidden="true">
+        <canvas id="intro-fill" class="intro-fill" aria-hidden="true"></canvas>
         <video
           id="intro-video"
           class="intro-video"
@@ -90,6 +91,7 @@
               <button id="audio-toggle" class="icon-btn" type="button" aria-pressed="true"></button>
               <input id="volume" class="volume" type="range" min="0" max="100" value="70" />
             </div>
+            <button id="songs-toggle" class="text-btn songs-toggle" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
             <div class="lang" data-lang-root>
               <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
                 <span class="lang-current">简</span>
@@ -108,6 +110,7 @@
       <section id="puzzle" class="puzzle hidden" aria-live="polite">
         <header class="puzzle-top">
           <button id="puzzle-back" class="text-btn" type="button">回到墓前</button>
+          <button id="puzzle-songs-toggle" class="text-btn songs-toggle" type="button" aria-haspopup="dialog" aria-expanded="false"></button>
           <div class="lang" data-lang-root>
             <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
               <span class="lang-current">简</span>
@@ -140,6 +143,14 @@
           <button id="album-next" class="enter-btn" type="button"></button>
         </div>
       </section>
+
+      <div id="song-panel" class="song-panel hidden" role="dialog" aria-modal="true" aria-hidden="true">
+        <div class="song-panel-card">
+          <p id="song-panel-title" class="song-panel-title"></p>
+          <div id="song-list" class="song-list"></div>
+          <button id="song-panel-close" class="text-btn" type="button"></button>
+        </div>
+      </div>
 
       <div id="letter-layer" class="letter-layer hidden" aria-hidden="true">
         <div class="letter-card" id="letter-card">

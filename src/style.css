@@ -88,6 +88,15 @@ img, video { max-width: 100%; }
   background: #1a100c;
   z-index: 40;
 }
+.intro-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  pointer-events: none;
+}
+.intro.portrait .intro-fill { display: block; }
 .intro-video {
   width: 100%;
   height: 100%;
@@ -95,6 +104,13 @@ img, video { max-width: 100%; }
   object-position: center;
   background: #1a100c;
 }
+.intro.portrait .intro-video {
+  position: absolute;
+  object-fit: contain;
+  background: transparent;
+  z-index: 1;
+}
+.intro.portrait .skip { z-index: 2; }
 .tribute-video {
   width: auto;
   height: auto;
@@ -421,9 +437,10 @@ img, video { max-width: 100%; }
   transition: opacity 700ms ease;
   pointer-events: none;
 }
-.tribute.open { opacity: 1; }
+.tribute.open { opacity: 1; pointer-events: auto; cursor: pointer; }
 .tribute-video {
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: default;
   background: transparent;
 }
 .tribute-video::-webkit-media-controls,
@@ -691,6 +708,63 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
   transition: opacity 700ms ease;
 }
 
+.songs-toggle { padding: 8px 12px; font-size: 13px; }
+.song-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: end center;
+  padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(8, 6, 5, 0.42);
+}
+.song-panel-card {
+  width: min(420px, 100%);
+  max-height: min(78dvh, 560px);
+  overflow: auto;
+  padding: 16px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(16, 12, 10, 0.96);
+  color: var(--ink);
+}
+.song-panel-title { margin: 0 0 10px; font-family: var(--serif); font-size: 22px; }
+.song-list { display: grid; gap: 8px; }
+.song-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.song-row.locked { opacity: 0.48; }
+.song-row.playing { border-color: rgba(255, 255, 255, 0.42); }
+.song-pick {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+.song-pick:disabled { cursor: default; }
+.song-name { display: block; color: #fff; }
+.song-album { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.song-switch {
+  min-width: 52px;
+  border: 1px solid var(--line);
+  background: rgba(12, 9, 8, 0.45);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.song-switch:disabled { cursor: default; }
+.song-panel-close, #song-panel-close { margin-top: 12px; }
+
 @media (max-width: 760px) {
   .puzzle { padding: 10px 12px 16px; }
   .puzzle-title { font-size: 24px; margin: 4px 0; }
@@ -698,12 +772,60 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
   .album-tabs { margin-bottom: 8px; }
   .album-tab { padding: 5px 9px; font-size: 12px; }
   .puzzle-layout { grid-template-columns: 1fr; gap: 10px; }
-  .tray-wrap { order: -1; }
-  .board { aspect-ratio: 4 / 3; max-width: min(100%, 42vh); margin: 0 auto; }
-  .tray { grid-template-columns: repeat(3, minmax(72px, 1fr)); gap: 28px 22px; }
-  .piece { min-height: 64px; }
+  .tray-wrap { order: 0; }
+  .board { aspect-ratio: 4 / 3; max-width: min(100%, 34vh); margin: 0 auto; }
+  .tray { grid-template-columns: repeat(4, minmax(56px, 1fr)); gap: 14px 10px; }
+  .piece { min-height: 48px; }
   .volume { width: 64px; }
   .rank-panel { top: auto; bottom: 86px; right: 12px; left: 12px; width: auto; max-height: 28vh; }
   .finale-status { max-width: calc(100vw - 32px); }
   .finale-actions { left: 12px; right: 12px; }
+  .topbar { padding: 10px 10px; gap: 8px; }
+  .topbar-actions { gap: 6px; }
+  .songs-toggle { padding: 7px 10px; }
+}
+
+@media (orientation: portrait) {
+  .gate {
+    padding: max(28px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom));
+  }
+  .puzzle {
+    padding: 10px 12px calc(18px + env(safe-area-inset-bottom));
+  }
+  .puzzle-top { gap: 8px; }
+  .puzzle-layout { grid-template-columns: 1fr; gap: 10px; }
+  .tray-wrap { order: 0; }
+  .board { aspect-ratio: 4 / 3; max-width: min(92vw, 32vh); margin: 0 auto; }
+  .letter-card {
+    width: min(420px, 92vw);
+    max-height: 86dvh;
+    overflow: auto;
+    padding: 22px 18px 18px;
+  }
+  .letter-body { font-size: 20px; }
+  .pass-frame { width: min(430px, 92vw); }
+  .pass-img { max-height: min(68dvh, 640px); }
+  .tribute-video {
+    max-width: min(88vw, 400px);
+    max-height: min(68dvh, 680px);
+  }
+  .rank-panel {
+    top: auto;
+    bottom: 78px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: 24vh;
+  }
+  .finale-status { max-width: calc(100vw - 72px); font-size: 13px; padding-right: 8px; }
+  .lang-finale { top: 12px; right: 10px; }
+  .finale-actions { left: 12px; right: 12px; bottom: 14px; }
+  .tomb.portrait .mic-hit,
+  .tomb.portrait .mail-hit,
+  .tomb.portrait .shard.interactive,
+  .tomb.portrait .tomb-hit {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .bottom-ui { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
