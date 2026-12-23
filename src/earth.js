@@ -186,7 +186,11 @@ export function createEarth(canvas) {
   let last = 0;
   function loop(now) {
     if (!running) return;
-    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    if (now - last < 32) {
+      raf = requestAnimationFrame(loop);
+      return;
+    }
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.033);
     last = now;
     if (targetRot !== null) {
       let d = ((targetRot - rot + 540) % 360) - 180;

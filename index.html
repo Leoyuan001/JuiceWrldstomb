@@ -55,15 +55,27 @@
         <button id="skip" class="skip" type="button">跳过开场</button>
       </section>
 
+      <div id="bridge" class="bridge hidden" aria-hidden="true">
+        <div id="bridge-999" class="bridge-999">
+          <span class="bridge-cup">999</span>
+          <span class="bridge-carved">999</span>
+        </div>
+      </div>
+
       <section id="tomb" class="tomb hidden" aria-live="polite">
         <div id="scene" class="scene">
           <img id="scene-back" class="scene-back" alt="" draggable="false" />
+          <div id="scene-veil" class="scene-veil"></div>
           <div id="stage" class="stage">
             <img id="tomb-art" class="tomb-art" alt="" draggable="false" />
             <div id="shards" class="shards"></div>
             <button id="mic-hit" class="prop-hit mic-hit" type="button">
               <img id="mic-img" class="prop-img" alt="" draggable="false" />
             </button>
+            <button id="mail-hit" class="prop-hit mail-hit" type="button">
+              <img id="mail-img" class="prop-img" alt="" draggable="false" />
+            </button>
+            <div id="lanterns" class="lanterns" aria-hidden="true"></div>
             <button id="tomb-hit" class="tomb-hit" type="button"></button>
           </div>
         </div>
@@ -128,6 +140,16 @@
         </div>
       </section>
 
+      <div id="letter-layer" class="letter-layer hidden" aria-hidden="true">
+        <div class="letter-card" id="letter-card">
+          <p class="letter-kicker" id="letter-kicker"></p>
+          <p class="letter-body" id="letter-body"></p>
+          <div class="seal" id="seal"><span class="seal-num" id="seal-num">666</span></div>
+          <p class="seal-hint" id="seal-hint"></p>
+          <button class="seal-btn" id="seal-btn" type="button">转动封印</button>
+        </div>
+      </div>
+
       <section id="tribute" class="tribute hidden" aria-hidden="true">
         <video
           id="tribute-video"
@@ -156,7 +178,6 @@
             <ol id="rank-list" class="rank-list"></ol>
           </aside>
           <div class="finale-actions">
-            <button id="pass-btn" class="enter-btn" type="button">查看守夜票根</button>
             <button id="finale-back" class="text-btn" type="button">回到墓前</button>
           </div>
         </div>
