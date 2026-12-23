@@ -23,7 +23,7 @@ npm run dev
 - `?unlockAll=1` 直接进入拼图完成后的墓碑状态
 - `?nolight=1` 终局只读取排名，不向线上接口点亮
 
-这些参数只在 localhost 生效。
+`skipIntro` 和 `unlockAll` 只在 localhost 生效。`nolight` 在预览地址上也会生效，避免写入线上计数。
 
 ## 构建
 

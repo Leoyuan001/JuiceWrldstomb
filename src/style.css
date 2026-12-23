@@ -99,6 +99,19 @@ img, video { max-width: 100%; }
 
 .tomb { position: relative; min-height: 100dvh; overflow: hidden; background: #0b0908; }
 .scene { position: absolute; inset: 0; }
+.scene-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 62% 42%;
+  filter: blur(18px) brightness(0.62) saturate(0.9);
+  transform: scale(1.08);
+  opacity: 0;
+  pointer-events: none;
+}
+.scene-back.show { opacity: 1; }
 .stage { position: absolute; overflow: hidden; }
 .tomb-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; }
 
@@ -127,11 +140,14 @@ img, video { max-width: 100%; }
 .shard.interactive { z-index: 3; }
 .tomb-hit { z-index: 1; }
 .prop-img {
-  filter: drop-shadow(0 10px 8px rgba(0,0,0,0.55)) saturate(0.86) brightness(0.92);
+  filter: drop-shadow(0 14px 10px rgba(0,0,0,0.62)) saturate(0.9) brightness(0.94);
   transition: filter 180ms ease;
 }
+.shard img {
+  filter: drop-shadow(0 8px 6px rgba(0,0,0,0.55)) saturate(0.92) brightness(0.9);
+}
 .shard.interactive img {
-  filter: drop-shadow(0 6px 6px rgba(0,0,0,0.45));
+  filter: drop-shadow(0 8px 6px rgba(0,0,0,0.55)) saturate(0.92) brightness(0.9);
   transition: filter 180ms ease;
 }
 .prop-hit.near .prop-img {
@@ -229,39 +245,56 @@ img, video { max-width: 100%; }
 }
 .album-tab.current { background: rgba(255,255,255,0.1); }
 .album-tab:disabled { opacity: 0.4; cursor: default; }
-.puzzle-layout { display: grid; grid-template-columns: minmax(240px, 420px) 1fr; gap: 18px; }
+.puzzle-layout { display: grid; grid-template-columns: minmax(260px, 460px) 1fr; gap: 18px; }
 .board {
-  display: grid;
-  gap: 4px;
-  aspect-ratio: 1;
+  position: relative;
+  aspect-ratio: 5 / 4;
   background: rgba(255,255,255,0.03);
-  padding: 6px;
   border-radius: 10px;
+  overflow: visible;
 }
 .slot {
-  background: rgba(255,255,255,0.04);
-  border: 1px dashed rgba(255,255,255,0.12);
-  border-radius: 4px;
-  overflow: hidden;
+  position: absolute;
+  overflow: visible;
+  background: transparent;
+  border: 0;
 }
-.slot.filled { border-style: solid; border-color: transparent; }
-.slot.hint, .piece.hint { outline: 2px solid rgba(255,255,255,0.85); }
-.slot canvas, .piece canvas { width: 100%; height: 100%; display: block; }
+.slot.filled { z-index: 1; }
+.slot.hint, .piece.hint { filter: drop-shadow(0 0 8px rgba(255,255,255,0.9)); }
+.slot canvas, .piece canvas {
+  position: absolute;
+  left: -28%;
+  top: -28%;
+  width: 156%;
+  height: 156%;
+  display: block;
+  pointer-events: none;
+}
 .board-tools { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
 .tray {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 34px 28px;
+  padding: 16px 12px 28px;
 }
 .piece {
+  position: relative;
   aspect-ratio: 1;
-  border-radius: 6px;
-  overflow: hidden;
+  overflow: visible;
   cursor: grab;
   touch-action: none;
-  background: rgba(255,255,255,0.04);
+  background: transparent;
 }
-.piece.selected { outline: 2px solid #fff; }
+.piece-ghost {
+  position: fixed;
+  width: 118px;
+  height: 118px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 80;
+  filter: drop-shadow(0 8px 10px rgba(0,0,0,0.45));
+}
+.piece.selected { filter: drop-shadow(0 0 6px rgba(255,255,255,0.85)); }
 .piece.dragging { opacity: 0.35; }
 .tray-label { color: var(--muted); margin: 0 0 8px; }
 .album-done {
@@ -290,8 +323,12 @@ img, video { max-width: 100%; }
   opacity: 0;
   transition: opacity 1.6s ease;
   object-fit: cover;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
 }
-.lego-video.show { opacity: 0.92; }
+.lego-video.show { opacity: 0.96; }
 .earth {
   position: absolute;
   inset: 0;
@@ -365,9 +402,9 @@ img, video { max-width: 100%; }
   .album-tab { padding: 5px 9px; font-size: 12px; }
   .puzzle-layout { grid-template-columns: 1fr; gap: 10px; }
   .tray-wrap { order: -1; }
-  .board { max-width: min(100%, 34vh); margin: 0 auto; }
-  .tray { grid-template-columns: repeat(5, minmax(52px, 1fr)); gap: 6px; }
-  .piece { min-height: 52px; }
+  .board { aspect-ratio: 4 / 3; max-width: min(100%, 42vh); margin: 0 auto; }
+  .tray { grid-template-columns: repeat(3, minmax(72px, 1fr)); gap: 28px 22px; }
+  .piece { min-height: 64px; }
   .volume { width: 64px; }
   .rank-panel { top: auto; bottom: 86px; right: 12px; left: 12px; width: auto; max-height: 28vh; }
   .finale-status { max-width: calc(100vw - 32px); }

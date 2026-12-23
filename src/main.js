@@ -1,8 +1,8 @@
 import { LANGS, detectLang, saveLang, t } from "./i18n.js";
 import { ALBUMS, createAudioEngine } from "./audio.js";
-import { createPuzzle } from "./puzzle.js";
+import { createPuzzle, puzzleGrid } from "./puzzle.js";
 import { createEarth } from "./earth.js";
-import { getStats, lightCountry } from "./api.js";
+import { lightCountry } from "./api.js";
 import { countryName } from "./countries.js";
 import { renderVigilPass } from "./pass.js";
 
@@ -13,46 +13,41 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 const params = new URLSearchParams(location.search);
 const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
-const skipLight = localPreview && params.get("nolight") === "1";
+const skipLight = params.get("nolight") === "1";
 
-const SCENES = {
-  land: {
-    src: BASE + "assets/tomb-dusk-wide.jpg",
-    w: 1280,
-    h: 720,
-    tomb: { x: 0.508, y: 0.145, w: 0.258, h: 0.43 },
-    mic: { x: 0.400, y: 0.50, w: 0.070, h: 0.325 },
-    shards: [
-      { src: "assets/shard-stone-a.webp", x: 0.30, y: 0.80, w: 0.07, r: -18 },
-      { src: "assets/shard-stone-b.webp", x: 0.355, y: 0.845, w: 0.062, r: 22 },
-      { src: "assets/shard-key.webp", x: 0.455, y: 0.805, w: 0.11, r: -8, interactive: true },
-      { src: "assets/shard-stone-a.webp", x: 0.575, y: 0.86, w: 0.055, r: 40 },
-      { src: "assets/shard-stone-b.webp", x: 0.64, y: 0.82, w: 0.05, r: -30 },
-    ],
-  },
-  port: {
-    src: BASE + "assets/tomb-dusk.jpg",
-    w: 720,
-    h: 1280,
-    tomb: { x: 0.60, y: 0.335, w: 0.34, h: 0.36 },
-    mic: { x: 0.50, y: 0.545, w: 0.115, h: 0.23 },
-    shards: [
-      { src: "assets/shard-stone-a.webp", x: 0.08, y: 0.78, w: 0.15, r: -16 },
-      { src: "assets/shard-stone-b.webp", x: 0.18, y: 0.88, w: 0.13, r: 18 },
-      { src: "assets/shard-key.webp", x: 0.20, y: 0.74, w: 0.22, r: -6, interactive: true },
-      { src: "assets/shard-stone-a.webp", x: 0.12, y: 0.68, w: 0.11, r: 28 },
-    ],
-  },
+const TOMB_SCENE = {
+  src: BASE + "assets/tomb-dusk-wide.jpg",
+  w: 1280,
+  h: 720,
+  tomb: { x: 0.468, y: 0.128, w: 0.305, h: 0.455 },
+  mic: { x: 0.392, y: 0.455, w: 0.052, h: 0.355 },
+  shards: [
+    { src: "assets/shard-stone-a.webp", x: 0.292, y: 0.805, w: 0.078, r: -16 },
+    { src: "assets/shard-stone-c.webp", x: 0.348, y: 0.868, w: 0.064, r: 18 },
+    { src: "assets/shard-key.webp", x: 0.438, y: 0.812, w: 0.118, r: -7, interactive: true },
+    { src: "assets/shard-stone-b.webp", x: 0.575, y: 0.872, w: 0.058, r: 28 },
+    { src: "assets/shard-stone-d.webp", x: 0.642, y: 0.828, w: 0.054, r: -24 },
+  ],
 };
 
+const SCENES = {
+  land: TOMB_SCENE,
+  port: TOMB_SCENE,
+};
+
+const LANTERN = { w: 1920, h: 1056, cx: 943.7, cy: 1983.5, r: 1366.5 };
+
 function freshState() {
+  const grid = puzzleGrid();
+  const n = grid.cols * grid.rows;
   return {
     album: 0,
-    placed: ALBUMS.map((a) => Array(a.cols * a.rows).fill(false)),
+    placed: ALBUMS.map(() => Array(n).fill(false)),
     done: [false, false, false, false],
     unlocked: null,
     muted: false,
     volume: 0.7,
+    pieceCount: n,
   };
 }
 function loadState() {
@@ -67,7 +62,7 @@ let lang = detectLang();
 let state = loadState();
 if (localPreview && params.get("unlockAll") === "1") {
   state.done = [true, true, true, true];
-  state.placed = ALBUMS.map((a) => Array(a.cols * a.rows).fill(true));
+  state.placed = ALBUMS.map(() => Array(state.placed[0].length).fill(true));
   state.unlocked = "fd";
 }
 
@@ -176,15 +171,35 @@ function layoutScene() {
   tombArt.src = sc.src;
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  const scale = Math.max(viewW / sc.w, viewH / sc.h);
+  let scale = Math.max(viewW / sc.w, viewH / sc.h);
+  if (portrait) {
+    // Same wide tomb as desktop. Fit the inscription, mic, and ground shards in the tall screen.
+    const left = Math.min(sc.mic.x, sc.tomb.x) - 0.03;
+    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w) + 0.03;
+    const span = right - left;
+    scale = (viewW * 0.94) / (sc.w * span);
+  }
   const dw = sc.w * scale;
   const dh = sc.h * scale;
-  const ox = (viewW - dw) / 2;
-  const oy = (viewH - dh) / 2;
+  let ox = (viewW - dw) / 2;
+  let oy = (viewH - dh) / 2;
+  if (portrait) {
+    const left = Math.min(sc.mic.x, sc.tomb.x) - 0.03;
+    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w) + 0.03;
+    ox = viewW * 0.5 - dw * ((left + right) / 2);
+    if (dw > viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
+    else ox = (viewW - dw) / 2;
+    oy = dh >= viewH ? (viewH - dh) * 0.28 : Math.max(viewH * 0.08, (viewH - dh) * 0.34);
+  }
   stage.style.left = ox + "px";
   stage.style.top = oy + "px";
   stage.style.width = dw + "px";
   stage.style.height = dh + "px";
+  const back = $("#scene-back");
+  if (back) {
+    back.src = sc.src;
+    back.classList.toggle("show", portrait);
+  }
 
   const place = (el, box) => {
     el.style.left = box.x * 100 + "%";
@@ -309,6 +324,55 @@ function renderRank(stats) {
   });
 }
 
+function coverMap(srcW, srcH, dstW, dstH) {
+  const scale = Math.max(dstW / srcW, dstH / srcH);
+  const dw = srcW * scale;
+  const dh = srcH * scale;
+  return { scale, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
+}
+
+function layoutFinale() {
+  const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+  const cx = map.ox + LANTERN.cx * map.scale;
+  const cy = map.oy + LANTERN.cy * map.scale;
+  const r = LANTERN.r * map.scale;
+  const mask = `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, r - 2)}px, #000 ${r + 16}px)`;
+  legoVideo.style.webkitMaskImage = mask;
+  legoVideo.style.maskImage = mask;
+  earth.setHorizon({ cx, cy, r });
+  earth.resize();
+}
+
+function fadeMedia(el, to, ms = 900) {
+  const from = el.volume;
+  const t0 = performance.now();
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - t0) / ms);
+    el.volume = from + (to - from) * p;
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function applyVideoMute() {
+  lanternVideo.muted = state.muted;
+  legoVideo.muted = state.muted;
+  tributeVideo.muted = state.muted;
+  introVideo.muted = state.muted;
+}
+
+function finaleStatus(live) {
+  const n = live.countryCount || 0;
+  const country = countryName(live.country || live.detectedCountry, lang);
+  if (live.offline) return T("finaleOffline");
+  if (skipLight || live.skipped) {
+    return n > 0 ? T("finalePreview", { n }) : T("finalePreviewEmpty");
+  }
+  if (n <= 0) return T("finaleEmpty");
+  if (live.alreadyLit) return T("finaleAlready", { country, n });
+  return T("finaleLight", { country, n });
+}
+
 async function startFinale() {
   if (!allDone() || finaleStarted) return;
   finaleStarted = true;
@@ -318,28 +382,34 @@ async function startFinale() {
   $("#finale-ui").classList.add("hidden");
   legoVideo.classList.remove("show");
   $("#earth").classList.remove("show");
+  lanternVideo.style.opacity = "1";
   lanternVideo.src = BASE + "assets/lanterns-finale-v2.mp4";
   legoVideo.src = BASE + "assets/lego-landscape.mp4";
-  legoVideo.muted = true;
+  legoVideo.muted = state.muted;
+  legoVideo.volume = 0;
+  lanternVideo.muted = state.muted;
+  lanternVideo.volume = state.muted ? 0 : state.volume;
+  legoVideo.loop = true;
+  layoutFinale();
   lanternVideo.currentTime = 0;
   try { await lanternVideo.play(); } catch { revealEarth(); }
 }
 
 async function revealEarth() {
-  lanternVideo.style.opacity = "0.38";
+  lanternVideo.style.opacity = "1";
   legoVideo.classList.add("show");
+  layoutFinale();
+  fadeMedia(lanternVideo, 0, 1200);
+  legoVideo.volume = 0;
   legoVideo.play().catch(() => {});
+  fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
   $("#earth").classList.add("show");
-  earth.resize();
   earth.start();
-  const stats = skipLight ? await getStats() : await lightCountry();
-  const live = stats.offline ? stats : stats;
+  const live = await lightCountry({ skip: skipLight });
   earth.setBeacons((live.countries || []).map((c) => ({ code: c.code, count: c.count })));
   if (live.country) earth.focusCountry(live.country);
   const country = countryName(live.country || live.detectedCountry, lang);
-  if (live.offline) $("#finale-status").textContent = T("finaleOffline");
-  else if (live.alreadyLit) $("#finale-status").textContent = T("finaleAlready", { country, n: live.countryCount || 0 });
-  else $("#finale-status").textContent = T("finaleLight", { country, n: live.countryCount || 0 });
+  $("#finale-status").textContent = finaleStatus(live);
   renderRank(live);
   $("#finale-ui").classList.remove("hidden");
   state.finale = {
@@ -440,12 +510,18 @@ puzzleEl.addEventListener("puzzle-exit", showTomb);
 lanternVideo.addEventListener("timeupdate", () => {
   if (lanternVideo.currentTime >= 7.6) {
     legoVideo.classList.add("show");
-    if (legoVideo.paused) legoVideo.play().catch(() => {});
+    layoutFinale();
+    if (legoVideo.paused) {
+      legoVideo.volume = 0;
+      legoVideo.play().catch(() => {});
+      fadeMedia(lanternVideo, 0, 1100);
+      fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
+    }
   }
   if (lanternVideo.currentTime >= 8.2) {
-    lanternVideo.style.opacity = "0.38";
+    lanternVideo.style.opacity = "1";
     $("#earth").classList.add("show");
-    earth.resize();
+    layoutFinale();
     earth.start();
   }
 });
@@ -458,6 +534,7 @@ $("#finale-back").addEventListener("click", () => {
   finaleStarted = false;
   lanternVideo.pause();
   legoVideo.pause();
+  legoVideo.classList.remove("show");
   earth.stop();
   finale.classList.add("hidden");
   lanternVideo.style.opacity = "1";
@@ -468,12 +545,19 @@ $("#finale-back").addEventListener("click", () => {
 $("#audio-toggle").addEventListener("click", () => {
   state.muted = !state.muted;
   audio.setMuted(state.muted);
+  applyVideoMute();
+  if (!state.muted && !finale.classList.contains("hidden") && legoVideo.classList.contains("show")) {
+    legoVideo.volume = state.volume;
+  }
   save();
   refreshCopy();
 });
 $("#volume").addEventListener("input", () => {
   state.volume = Number($("#volume").value) / 100;
   audio.setVolume(state.volume);
+  if (!finale.classList.contains("hidden") && legoVideo.classList.contains("show") && !state.muted) {
+    legoVideo.volume = state.volume;
+  }
   save();
 });
 
@@ -490,12 +574,14 @@ $("#shards").addEventListener("pointerout", (e) => {
 
 window.addEventListener("resize", () => {
   if (!tomb.classList.contains("hidden")) layoutScene();
-  if (!finale.classList.contains("hidden")) earth.resize();
+  if (!finale.classList.contains("hidden")) layoutFinale();
+  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
 });
 
 $("#volume").value = String(Math.round(state.volume * 100));
 audio.setVolume(state.volume);
 audio.setMuted(state.muted);
+applyVideoMute();
 applyLang();
 
 if (localPreview && params.get("skipIntro") === "1") {

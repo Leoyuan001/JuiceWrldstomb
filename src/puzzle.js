@@ -13,17 +13,9 @@ function loadArt(src) {
   return artCache[src];
 }
 
-function pieceCanvas(img, cols, rows, idx) {
-  const pw = img.width / cols;
-  const ph = img.height / rows;
-  const col = idx % cols;
-  const row = Math.floor(idx / cols);
-  const c = document.createElement("canvas");
-  c.width = 240;
-  c.height = 240;
-  const ctx = c.getContext("2d");
-  ctx.drawImage(img, col * pw, row * ph, pw, ph, 0, 0, 240, 240);
-  return c;
+export function puzzleGrid() {
+  const mobile = window.innerWidth < 760 || window.innerHeight > window.innerWidth;
+  return mobile ? { cols: 4, rows: 3 } : { cols: 5, rows: 4 };
 }
 
 function shuffled(n, seed0) {
@@ -35,6 +27,114 @@ function shuffled(n, seed0) {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
+}
+
+function edgeMaps(cols, rows, seed0) {
+  let seed = seed0;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const horiz = Array.from({ length: rows - 1 }, () => Array.from({ length: cols }, () => (rnd() > 0.5 ? 1 : -1)));
+  const vert = Array.from({ length: rows }, () => Array.from({ length: cols - 1 }, () => (rnd() > 0.5 ? 1 : -1)));
+  return { horiz, vert };
+}
+
+function pieceEdges(col, row, cols, rows, maps) {
+  return {
+    top: row === 0 ? 0 : -maps.horiz[row - 1][col],
+    right: col === cols - 1 ? 0 : maps.vert[row][col],
+    bottom: row === rows - 1 ? 0 : maps.horiz[row][col],
+    left: col === 0 ? 0 : -maps.vert[row][col - 1],
+  };
+}
+
+function addEdge(ctx, x0, y0, x1, y1, tab) {
+  if (!tab) {
+    ctx.lineTo(x1, y1);
+    return;
+  }
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const nx = uy;
+  const ny = -ux;
+  const knob = len * 0.30;
+  const pt = (t, o) => [x0 + ux * len * t + nx * o * knob * tab, y0 + uy * len * t + ny * o * knob * tab];
+  const line = (t, o) => ctx.lineTo(...pt(t, o));
+  const curve = (t1, o1, t2, o2, t3, o3) => ctx.bezierCurveTo(...pt(t1, o1), ...pt(t2, o2), ...pt(t3, o3));
+  line(0.34, 0);
+  curve(0.36, 0.02, 0.38, 0.18, 0.40, 0.42);
+  curve(0.36, 0.78, 0.42, 1.02, 0.50, 1.02);
+  curve(0.58, 1.02, 0.64, 0.78, 0.60, 0.42);
+  curve(0.62, 0.18, 0.64, 0.02, 0.66, 0);
+  ctx.lineTo(x1, y1);
+}
+
+function tracePiece(ctx, x, y, w, h, edges) {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  addEdge(ctx, x, y, x + w, y, edges.top);
+  addEdge(ctx, x + w, y, x + w, y + h, edges.right);
+  addEdge(ctx, x + w, y + h, x, y + h, edges.bottom);
+  addEdge(ctx, x, y + h, x, y, edges.left);
+  ctx.closePath();
+}
+
+function pieceCanvas(img, cols, rows, idx, maps, cell = 180) {
+  const col = idx % cols;
+  const row = Math.floor(idx / cols);
+  const pad = Math.round(cell * 0.28);
+  const c = document.createElement("canvas");
+  c.width = cell + pad * 2;
+  c.height = cell + pad * 2;
+  const ctx = c.getContext("2d");
+  const edges = pieceEdges(col, row, cols, rows, maps);
+  const sw = img.width / cols;
+  const sh = img.height / rows;
+  ctx.save();
+  tracePiece(ctx, pad, pad, cell, cell, edges);
+  ctx.clip();
+  ctx.drawImage(
+    img,
+    col * sw - sw * 0.28,
+    row * sh - sh * 0.28,
+    sw * 1.56,
+    sh * 1.56,
+    0,
+    0,
+    c.width,
+    c.height,
+  );
+  ctx.restore();
+  ctx.save();
+  tracePiece(ctx, pad, pad, cell, cell, edges);
+  ctx.strokeStyle = "rgba(255,255,255,0.55)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(20,12,8,0.45)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+  c.dataset.pad = String(pad);
+  c.dataset.cell = String(cell);
+  return c;
+}
+
+function slotCanvas(cols, rows, idx, maps, cell = 180) {
+  const col = idx % cols;
+  const row = Math.floor(idx / cols);
+  const pad = Math.round(cell * 0.28);
+  const c = document.createElement("canvas");
+  c.width = cell + pad * 2;
+  c.height = cell + pad * 2;
+  const ctx = c.getContext("2d");
+  tracePiece(ctx, pad, pad, cell, cell, pieceEdges(col, row, cols, rows, maps));
+  ctx.fillStyle = "rgba(255,255,255,0.035)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.48)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  return c;
 }
 
 export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAllComplete, base }) {
@@ -53,17 +153,35 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
   const nextBtn = root.querySelector("#album-next");
   let selected = null;
   let drag = null;
+  let ghost = null;
 
   function albumIndex() {
     return Math.max(0, Math.min(3, state.album));
   }
 
+  function ensurePlaced(cols, rows) {
+    const n = cols * rows;
+    if (!Array.isArray(state.placed) || state.placed.length !== 4) {
+      state.placed = ALBUMS.map(() => Array(n).fill(false));
+      state.done = [false, false, false, false];
+      return;
+    }
+    state.placed = state.placed.map((row, i) => {
+      if (Array.isArray(row) && row.length === n) return row;
+      if (state.done[i]) return Array(n).fill(true);
+      return Array(n).fill(false);
+    });
+  }
+
   async function render() {
     const i = albumIndex();
     const album = ALBUMS[i];
+    const { cols, rows } = puzzleGrid();
+    ensurePlaced(cols, rows);
     const img = await loadArt(base + album.cover);
-    const total = album.cols * album.rows;
+    const total = cols * rows;
     const placed = state.placed[i];
+    const maps = edgeMaps(cols, rows, 90 + i * 31);
     kicker.textContent = t(lang(), "puzzleKicker", { n: i + 1, year: album.year });
     title.textContent = album.album;
     lead.textContent = t(lang(), "puzzleLead");
@@ -82,14 +200,22 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
       tabs.appendChild(btn);
     });
 
-    board.style.gridTemplateColumns = `repeat(${album.cols}, 1fr)`;
-    board.style.gridTemplateRows = `repeat(${album.rows}, 1fr)`;
+    board.style.setProperty("--cols", String(cols));
+    board.style.setProperty("--rows", String(rows));
+    board.style.aspectRatio = `${cols} / ${rows}`;
     board.innerHTML = "";
     for (let s = 0; s < total; s++) {
       const slot = document.createElement("div");
       slot.className = "slot" + (placed[s] ? " filled" : "");
       slot.dataset.slot = String(s);
-      if (placed[s]) slot.appendChild(pieceCanvas(img, album.cols, album.rows, s));
+      const col = s % cols;
+      const row = Math.floor(s / cols);
+      slot.style.left = (col / cols) * 100 + "%";
+      slot.style.top = (row / rows) * 100 + "%";
+      slot.style.width = (100 / cols) + "%";
+      slot.style.height = (100 / rows) + "%";
+      if (placed[s]) slot.appendChild(pieceCanvas(img, cols, rows, s, maps));
+      else slot.appendChild(slotCanvas(cols, rows, s, maps));
       slot.addEventListener("click", () => {
         if (selected == null) return;
         tryPlace(i, selected, s);
@@ -102,7 +228,7 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
       const piece = document.createElement("div");
       piece.className = "piece";
       piece.dataset.piece = String(idx);
-      piece.appendChild(pieceCanvas(img, album.cols, album.rows, idx));
+      piece.appendChild(pieceCanvas(img, cols, rows, idx, maps, 140));
       piece.addEventListener("pointerdown", (e) => startDrag(e, i, idx, piece));
       tray.appendChild(piece);
     });
@@ -125,8 +251,6 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
     if (state.placed[i][pieceIdx]) return false;
     state.placed[i][pieceIdx] = true;
     selected = null;
-    const album = ALBUMS[i];
-    const total = album.cols * album.rows;
     if (state.placed[i].every(Boolean)) {
       state.done[i] = true;
       save();
@@ -140,7 +264,7 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
   function nearestSlot(clientX, clientY) {
     const slots = [...board.querySelectorAll(".slot")];
     let best = null;
-    let bestD = 56;
+    let bestD = 64;
     slots.forEach((slot) => {
       const r = slot.getBoundingClientRect();
       const d = Math.hypot(clientX - (r.left + r.width / 2), clientY - (r.top + r.height / 2));
@@ -155,10 +279,25 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
     drag = { i, idx, piece, id: e.pointerId };
     piece.classList.add("dragging");
     piece.setPointerCapture(e.pointerId);
+    const src = piece.querySelector("canvas");
+    ghost = document.createElement("canvas");
+    ghost.width = src.width;
+    ghost.height = src.height;
+    ghost.getContext("2d").drawImage(src, 0, 0);
+    ghost.className = "piece-ghost";
+    document.body.appendChild(ghost);
+    moveGhost(e.clientX, e.clientY);
+  }
+
+  function moveGhost(x, y) {
+    if (!ghost) return;
+    ghost.style.left = x + "px";
+    ghost.style.top = y + "px";
   }
 
   tray.addEventListener("pointermove", (e) => {
     if (!drag) return;
+    moveGhost(e.clientX, e.clientY);
     const slot = nearestSlot(e.clientX, e.clientY);
     board.querySelectorAll(".slot").forEach((s) => s.classList.toggle("hint", s === slot && Number(s.dataset.slot) === drag.idx));
   });
@@ -167,6 +306,7 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
     const slot = nearestSlot(e.clientX, e.clientY);
     drag.piece.classList.remove("dragging");
     board.querySelectorAll(".slot").forEach((s) => s.classList.remove("hint"));
+    if (ghost) { ghost.remove(); ghost = null; }
     if (slot) tryPlace(drag.i, drag.idx, Number(slot.dataset.slot));
     drag = null;
   }

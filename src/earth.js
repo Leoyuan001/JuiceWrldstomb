@@ -18,6 +18,7 @@ export function createEarth(canvas) {
   let highlight = null;
   let spin = true;
   let alpha = 1;
+  let horizon = null; // { cx, cy, r } matching the lantern video Earth arc
 
   function resize() {
     const r = canvas.getBoundingClientRect();
@@ -85,8 +86,9 @@ export function createEarth(canvas) {
   function draw(now) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const R = Math.min(W, H) * 0.4;
-    const cx = W / 2, cy = H / 2;
+    const R = horizon ? horizon.r : Math.min(W, H) * 0.4;
+    const cx = horizon ? horizon.cx : W / 2;
+    const cy = horizon ? horizon.cy : H / 2;
     ctx.save();
     ctx.globalAlpha = alpha;
 
@@ -222,6 +224,7 @@ export function createEarth(canvas) {
       arcs.push({ from: [rot, 80], to: [ll[1], ll[0]], start: performance.now() });
     },
     setAlpha(a) { alpha = a; },
+    setHorizon(next) { horizon = next; },
     get rotation() { return rot; },
   };
 }

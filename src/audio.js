@@ -1,10 +1,10 @@
 const BASE = import.meta.env.BASE_URL || "/";
 
 export const ALBUMS = [
-  { id: "gbgr", album: "Goodbye & Good Riddance", year: 2018, song: "Lucid Dreams", cover: "albums/gbgr.jpg", track: "tracks/gbgr-lucid-dreams.mp3", cols: 3, rows: 3 },
-  { id: "drfl", album: "Death Race for Love", year: 2019, song: "Robbery", cover: "albums/drfl.jpg", track: "tracks/drfl-robbery.mp3", cols: 3, rows: 3 },
-  { id: "lnd", album: "Legends Never Die", year: 2020, song: "Life's A Mess", cover: "albums/lnd.jpg", track: "tracks/lnd-lifes-a-mess.mp3", cols: 3, rows: 3 },
-  { id: "fd", album: "Fighting Demons", year: 2021, song: "Already Dead", cover: "albums/fd.jpg", track: "tracks/fd-already-dead.mp3", cols: 3, rows: 3 },
+  { id: "gbgr", album: "Goodbye & Good Riddance", year: 2018, song: "Lucid Dreams", cover: "albums/gbgr.jpg", track: "tracks/gbgr-lucid-dreams.mp3" },
+  { id: "drfl", album: "Death Race for Love", year: 2019, song: "Robbery", cover: "albums/drfl.jpg", track: "tracks/drfl-robbery.mp3" },
+  { id: "lnd", album: "Legends Never Die", year: 2020, song: "Life's A Mess", cover: "albums/lnd.jpg", track: "tracks/lnd-lifes-a-mess.mp3" },
+  { id: "fd", album: "Fighting Demons", year: 2021, song: "Already Dead", cover: "albums/fd.jpg", track: "tracks/fd-already-dead.mp3" },
 ];
 
 export function createAudioEngine() {
