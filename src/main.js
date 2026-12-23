@@ -1158,11 +1158,56 @@ function layoutFinale() {
   const cx = ox + LANTERN.cx * scale;
   const cy = oy + LANTERN.cy * scale;
   const r = LANTERN.r * scale;
-  const mask = `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, r - 2)}px, #000 ${r + 16}px)`;
-  legoVideo.style.webkitMaskImage = mask;
-  legoVideo.style.maskImage = mask;
+  finaleHorizon = { cx, cy, r };
+  const cover = $("#earth-limb-cover");
+  cover.style.background = `radial-gradient(circle ${r + 28}px at ${cx}px ${cy}px, #070b14 0, #070b14 ${Math.max(0, r + 6)}px, transparent ${r + 42}px)`;
   earth.setHorizon({ cx, cy, r });
   earth.resize();
+  syncEarthLimbCover();
+}
+
+let finaleHorizon = null;
+
+function applyFinaleMask(zoom) {
+  if (!finaleHorizon) return;
+  const { cx, cy, r } = finaleHorizon;
+  const hole = r * (1 - Math.min(1, Math.max(0, zoom) * 1.45));
+  const mask = hole < 2
+    ? "none"
+    : `radial-gradient(circle ${hole}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, hole - 2)}px, #000 ${hole + 16}px)`;
+  legoVideo.style.webkitMaskImage = mask;
+  legoVideo.style.maskImage = mask;
+}
+
+function syncEarthLimbCover() {
+  const cover = $("#earth-limb-cover");
+  if (!cover) return;
+  const zoom = typeof earth.getZoom === "function" ? earth.getZoom() : 0;
+  cover.style.opacity = String(Math.min(1, Math.max(0, zoom) * 1.55));
+  applyFinaleMask(zoom);
+}
+
+let limbCoverRaf = 0;
+function startLimbCoverLoop() {
+  if (limbCoverRaf) return;
+  const tick = () => {
+    if (finale.classList.contains("hidden")) {
+      limbCoverRaf = 0;
+      syncEarthLimbCover();
+      return;
+    }
+    syncEarthLimbCover();
+    limbCoverRaf = requestAnimationFrame(tick);
+  };
+  limbCoverRaf = requestAnimationFrame(tick);
+}
+
+function stopLimbCoverLoop() {
+  if (limbCoverRaf) cancelAnimationFrame(limbCoverRaf);
+  limbCoverRaf = 0;
+  const cover = $("#earth-limb-cover");
+  if (cover) cover.style.opacity = "0";
+  applyFinaleMask(0);
 }
 
 function fadeMedia(el, to, ms = 900) {
@@ -1201,11 +1246,13 @@ async function startFinale() {
   finaleStarted = true;
   audio.duck();
   audio.fadeAmbience(0, 1200);
+  earth.load();
   const risingLanterns = lanternField.snapshot();
   lanternField.rise();
   tomb.classList.add("rising");
   await wait(700);
   finale.classList.remove("hidden");
+  startLimbCoverLoop();
   $("#finale-ui").classList.add("hidden");
   legoVideo.classList.remove("show");
   $("#earth").classList.remove("show");
@@ -1240,6 +1287,8 @@ async function revealEarth() {
   fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
   await wait(700);
   $("#earth").classList.add("show");
+  await earth.load();
+  layoutFinale();
   earth.start();
   const live = await lightCountry({ skip: skipLight });
   earth.setBeacons((live.countries || []).map((c) => ({ code: c.code, count: c.count })));
@@ -1350,7 +1399,10 @@ lanternVideo.addEventListener("timeupdate", () => {
     lanternVideo.style.opacity = "1";
     $("#earth").classList.add("show");
     layoutFinale();
-    earth.start();
+    earth.load().then(() => {
+      layoutFinale();
+      earth.start();
+    });
   }
 });
 lanternVideo.addEventListener("ended", revealEarth);
@@ -1363,6 +1415,7 @@ $("#finale-back").addEventListener("click", () => {
   legoVideo.pause();
   legoVideo.classList.remove("show");
   earth.stop();
+  stopLimbCoverLoop();
   finale.classList.remove("open");
   finale.classList.add("hidden");
   lanternVideo.style.opacity = "1";

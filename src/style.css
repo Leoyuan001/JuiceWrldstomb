@@ -460,8 +460,15 @@ img, video { max-width: 100%; }
   transform-origin: center center;
 }
 .lantern-video { z-index: 1; }
-.lego-video {
+.earth-limb-cover {
+  position: absolute;
+  inset: 0;
   z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+.lego-video {
+  z-index: 3;
   opacity: 0;
   transition: opacity 1.6s ease;
   object-fit: cover;
@@ -476,16 +483,18 @@ img, video { max-width: 100%; }
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 3;
+  z-index: 4;
   opacity: 0;
   transition: opacity 1.4s ease;
   pointer-events: auto;
+  background: transparent;
+  touch-action: none;
 }
 .earth.show { opacity: 1; }
 .finale-ui {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 5;
   pointer-events: none;
   padding: 16px;
 }
