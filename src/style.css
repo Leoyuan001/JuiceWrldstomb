@@ -8,16 +8,18 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+html, body { margin: 0; height: 100%; height: 100dvh; overflow: hidden; background: #1a100c; color: var(--ink); font-family: var(--sans); }
 button, input { font: inherit; }
 img, video { max-width: 100%; }
 .bridge-glyph, .album-rise { max-width: none; }
 .hidden { display: none !important; }
 
-#app { min-height: 100%; }
+#app { min-height: 100%; min-height: 100dvh; height: 100%; height: 100dvh; }
 
 .gate {
   min-height: 100dvh;
+  height: 100dvh;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: 32px 20px;
@@ -80,15 +82,30 @@ img, video { max-width: 100%; }
 .intro, .tribute, .finale {
   position: fixed;
   inset: 0;
-  background: #050403;
-  z-index: 40;
-}
-.intro-video, .tribute-video {
   width: 100%;
   height: 100%;
+  height: 100dvh;
+  background: #1a100c;
+  z-index: 40;
+}
+.intro-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: #1a100c;
+}
+.tribute-video {
+  width: auto;
+  height: auto;
+  max-width: min(86vw, 400px);
+  max-height: min(70dvh, 680px);
   object-fit: contain;
   object-position: center;
-  background: #050403;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
 }
 .intro.leaving { opacity: 0; transition: opacity 1s ease; }
 .intro.bridging { background: transparent; }
@@ -123,8 +140,16 @@ img, video { max-width: 100%; }
   z-index: 2;
 }
 
-.tomb { position: relative; min-height: 100dvh; overflow: hidden; background: #0b0908; }
+.tomb { position: relative; min-height: 100dvh; height: 100dvh; overflow: hidden; background: #3a2216; }
 .scene { position: absolute; inset: 0; }
+.scene-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
 .scene-back {
   position: absolute;
   inset: 0;
@@ -137,9 +162,37 @@ img, video { max-width: 100%; }
   opacity: 0;
   pointer-events: none;
 }
-.scene-back.show { opacity: 1; }
+.scene-back.show { opacity: 0; }
 .stage { position: absolute; overflow: visible; }
+.tomb.tribute-open .scene-fill,
+.tomb.tribute-open .stage {
+  filter: blur(8px) brightness(0.92) saturate(0.95);
+  transition: filter 700ms ease;
+}
+.tomb.tribute-open .topbar,
+.tomb.tribute-open .bottom-ui {
+  opacity: 0.28;
+  transition: opacity 500ms ease;
+}
 .tomb-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; }
+.tomb.extend-y .tomb-art {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%);
+}
+.tomb.extend-x .tomb-art {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+}
+.tomb.extend-x.extend-y .tomb-art {
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%),
+    linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0, #000 12%, #000 84%, transparent 100%),
+    linear-gradient(to right, transparent 0, #000 8%, #000 92%, transparent 100%);
+  mask-composite: intersect;
+}
 
 .shards { position: absolute; inset: 0; pointer-events: none; }
 .shard, .prop-hit, .tomb-hit {
@@ -274,6 +327,7 @@ img, video { max-width: 100%; }
   z-index: 36;
   overflow: auto;
   min-height: 100dvh;
+  height: 100dvh;
   padding: 16px 16px 28px;
   background:
     radial-gradient(900px 420px at 50% 0%, rgba(120, 78, 42, 0.18), transparent 55%),
@@ -360,27 +414,38 @@ img, video { max-width: 100%; }
 
 .tribute {
   z-index: 50;
+  display: grid;
+  place-items: center;
   background: transparent;
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease;
+  pointer-events: none;
 }
 .tribute.open { opacity: 1; }
-.tribute-video { background: #030303; }
+.tribute-video {
+  pointer-events: none;
+  background: transparent;
+}
+.tribute-video::-webkit-media-controls,
+.tribute-video::-webkit-media-controls-enclosure {
+  display: none !important;
+}
 .scene-veil {
   position: absolute;
   inset: 0;
   z-index: 4;
   pointer-events: none;
-  background: #030303;
+  background: rgba(18, 10, 8, 0.12);
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease;
 }
-.scene-veil.show { opacity: 0.88; }
+.scene-veil.show { opacity: 1; }
 
 .finale {
   z-index: 45;
-  background: #020308;
+  background: #120c09;
   opacity: 0;
+  overflow: hidden;
   transition: opacity 1100ms ease;
 }
 .finale.open { opacity: 1; }
@@ -391,6 +456,8 @@ img, video { max-width: 100%; }
   height: 100%;
   object-fit: cover;
   background: #020308;
+  transform: scale(1.06);
+  transform-origin: center center;
 }
 .lantern-video { z-index: 1; }
 .lego-video {
@@ -585,47 +652,19 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
 }
 
 .lanterns { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.sky-lantern {
+.lantern-canvas {
   position: absolute;
-  width: 34px;
-  height: 50px;
-  margin-left: -17px;
-  margin-top: -50px;
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 500ms ease, transform 700ms ease;
-}
-.sky-lantern.lit { opacity: 1; transform: translateY(0); }
-.sky-lantern.rise { transform: translateY(-46vh); opacity: 1; transition: transform 1600ms ease, opacity 1600ms ease; }
-.sky-lantern i {
-  position: relative;
-  display: block;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 46% 46% 34% 34% / 30% 30% 18% 18%;
-  background:
-    radial-gradient(circle at 50% 62%, rgba(255, 236, 186, 0.98), rgba(242, 164, 72, 0.92) 42%, rgba(176, 78, 28, 0.78) 72%, rgba(92, 38, 16, 0.35) 100%);
-  box-shadow: 0 0 18px rgba(255, 196, 110, 0.9), 0 0 36px rgba(255, 150, 60, 0.42);
+  display: block;
+  pointer-events: none;
 }
-.sky-lantern i::before {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 10%;
-  height: 18%;
-  border-radius: 50%;
-  background: rgba(255, 248, 220, 0.28);
-}
-.sky-lantern i::after {
-  content: "";
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  bottom: -5px;
-  height: 7px;
-  border-radius: 0 0 40% 40%;
-  background: rgba(72, 34, 16, 0.55);
+.lantern-carry {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  pointer-events: none;
 }
 
 .stage.camera {

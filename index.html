@@ -64,6 +64,7 @@
 
       <section id="tomb" class="tomb hidden" aria-live="polite">
         <div id="scene" class="scene">
+          <canvas id="scene-fill" class="scene-fill" aria-hidden="true"></canvas>
           <img id="scene-back" class="scene-back" alt="" draggable="false" />
           <div id="scene-veil" class="scene-veil"></div>
           <div id="stage" class="stage">
@@ -156,8 +157,9 @@
           class="tribute-video"
           playsinline
           webkit-playsinline
-          preload="none"
+          preload="auto"
           disablepictureinpicture
+          controlslist="nodownload nofullscreen noremoteplayback"
         ></video>
       </section>
 
