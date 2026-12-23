@@ -1,22 +1,9 @@
-// Pure front-end "999 Vigil Pass" generator (900 x 1260 PNG).
-
+// v4 "999 Vigil Pass" generator (900 x 1260 PNG) — midnight ticket, white 999.
 const W = 900;
 const H = 1260;
-const SERIF = '"Cormorant Garamond", "Noto Serif", "Noto Serif Devanagari", "Noto Sans Devanagari", "Noto Serif CJK SC", "Noto Serif CJK TC", "Songti SC", Georgia, "Times New Roman", serif';
-const SANS = '"Noto Sans", "Noto Sans Devanagari", "Noto Sans CJK SC", "Noto Sans CJK TC", "PingFang SC", "Kohinoor Devanagari", system-ui, sans-serif';
+const SERIF = '"Cormorant Garamond", "Noto Serif", "Noto Serif Devanagari", "Noto Serif CJK SC", "Noto Serif CJK TC", "Songti SC", Georgia, serif';
+const SANS = '"Noto Sans", "Noto Sans Devanagari", "Noto Sans CJK SC", "Noto Sans CJK TC", "PingFang SC", system-ui, sans-serif';
 
-const DEFAULT_TEXT = {
-  header: "999 CLUB  ·  MIDNIGHT VIGIL PASS",
-  sub: "午夜守夜纪念票根",
-  keeper: "VIGIL KEEPER  ·  守夜人编号",
-  night: "夜 · NIGHT VIGIL",
-  dawn: "清晨 · DAWN",
-  day: "昼 · DAYLIGHT",
-  turning: "Turning 666 into 999",
-  quote: "把不好的事，翻过来，变成积极的事",
-};
-
-// shrink font until text fits maxWidth
 function fitFont(ctx, text, weight, size, family, maxWidth, min = 12) {
   let s = size;
   ctx.font = weight + " " + s + "px " + family;
@@ -27,14 +14,102 @@ function fitFont(ctx, text, weight, size, family, maxWidth, min = 12) {
   return s;
 }
 
-function mulberry32(a) {
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+function drawAlbumStamp(ctx, index, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (index === 0) {
+    const sky = ctx.createLinearGradient(0, 0, 0, size);
+    sky.addColorStop(0, "#24365c");
+    sky.addColorStop(1, "#0c1428");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#f3efe4";
+    ctx.beginPath();
+    ctx.arc(size * 0.74, size * 0.26, size * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#c9dbff";
+    ctx.beginPath();
+    ctx.moveTo(size * 0.4, size * 0.66);
+    ctx.bezierCurveTo(size * 0.16, size * 0.44, size * 0.22, size * 0.26, size * 0.4, size * 0.38);
+    ctx.bezierCurveTo(size * 0.58, size * 0.26, size * 0.64, size * 0.44, size * 0.4, size * 0.66);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(18, 28, 52, 0.85)";
+    ctx.lineWidth = Math.max(1.5, size * 0.018);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.4, size * 0.36);
+    ctx.lineTo(size * 0.36, size * 0.62);
+    ctx.stroke();
+    ctx.fillStyle = "#f0c36a";
+    ctx.beginPath();
+    ctx.ellipse(size * 0.22, size * 0.24, size * 0.055, size * 0.028, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(size * 0.28, size * 0.22, size * 0.04, size * 0.02, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (index === 1) {
+    const bg = ctx.createLinearGradient(0, 0, 0, size);
+    bg.addColorStop(0, "#4a1418");
+    bg.addColorStop(1, "#16080a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+    const sun = ctx.createRadialGradient(size * 0.5, size * 0.4, size * 0.04, size * 0.5, size * 0.4, size * 0.36);
+    sun.addColorStop(0, "#ff7a70");
+    sun.addColorStop(0.5, "#e1262e");
+    sun.addColorStop(1, "rgba(120, 10, 16, 0)");
+    ctx.fillStyle = sun;
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.4, size * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#14080a";
+    ctx.beginPath();
+    ctx.arc(size * 0.5, size * 0.56, size * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(size * 0.455, size * 0.63, size * 0.09, size * 0.22);
+    ctx.strokeStyle = "#14080a";
+    ctx.lineWidth = Math.max(2, size * 0.02);
+    ctx.beginPath();
+    ctx.moveTo(size * 0.58, size * 0.66);
+    ctx.lineTo(size * 0.7, size * 0.84);
+    ctx.stroke();
+  } else if (index === 2) {
+    const bg = ctx.createLinearGradient(0, 0, size, size);
+    bg.addColorStop(0, "#2c1a4c");
+    bg.addColorStop(1, "#120c22");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = "rgba(245, 214, 140, 0.95)";
+    ctx.lineWidth = Math.max(1.6, size * 0.016);
+    ctx.beginPath();
+    ctx.ellipse(size * 0.5, size * 0.26, size * 0.17, size * 0.05, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#f0c56a";
+    ctx.beginPath();
+    ctx.moveTo(size * 0.5, size * 0.42);
+    ctx.quadraticCurveTo(size * 0.16, size * 0.26, size * 0.1, size * 0.64);
+    ctx.quadraticCurveTo(size * 0.32, size * 0.5, size * 0.5, size * 0.72);
+    ctx.quadraticCurveTo(size * 0.68, size * 0.5, size * 0.9, size * 0.64);
+    ctx.quadraticCurveTo(size * 0.84, size * 0.26, size * 0.5, size * 0.42);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = "#0b1018";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#1a2433";
+    ctx.fillRect(size * 0.08, size * 0.16, size * 0.28, size * 0.72);
+    ctx.fillRect(size * 0.64, size * 0.1, size * 0.28, size * 0.78);
+    ctx.fillStyle = "#121820";
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(size * 0.13, size * (0.24 + i * 0.16), size * 0.07, size * 0.08);
+      ctx.fillRect(size * 0.72, size * (0.2 + i * 0.16), size * 0.07, size * 0.08);
+    }
+    const glow = ctx.createRadialGradient(size * 0.5, size * 0.62, size * 0.02, size * 0.5, size * 0.62, size * 0.3);
+    glow.addColorStop(0, "rgba(255, 220, 150, 0.98)");
+    glow.addColorStop(1, "rgba(255, 180, 80, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(size * 0.26, size * 0.26, size * 0.48, size * 0.64);
+    ctx.fillStyle = "#f6e2b0";
+    ctx.fillRect(size * 0.42, size * 0.46, size * 0.16, size * 0.36);
+  }
+  ctx.restore();
 }
 
 function ticketPath(ctx, x, y, w, h, r, notchY, notchR) {
@@ -56,376 +131,178 @@ function ticketPath(ctx, x, y, w, h, r, notchY, notchR) {
 }
 
 function spaced(ctx, text, cx, y, spacing) {
-  // Split into grapheme clusters so Devanagari/combining marks stay attached.
-  let chars;
-  try {
-    chars = [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((s) => s.segment);
-  } catch {
-    chars = [...text];
-  }
-  if (/[\u0900-\u097F]/.test(text)) spacing = Math.min(spacing, 0.5);
+  const chars = typeof Intl !== "undefined" && Intl.Segmenter
+    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((s) => s.segment)
+    : [...text];
   const widths = chars.map((c) => ctx.measureText(c).width);
   const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
   let x = cx - total / 2;
-  const prev = ctx.textAlign;
+  const align = ctx.textAlign;
   ctx.textAlign = "left";
-  chars.forEach((c, i) => {
-    ctx.fillText(c, x, y);
-    x += widths[i] + spacing;
-  });
-  ctx.textAlign = prev;
+  chars.forEach((c, i) => { ctx.fillText(c, x, y); x += widths[i] + spacing; });
+  ctx.textAlign = align;
 }
 
-function drawRelicGlyph(ctx, kind, cx, cy, s, color) {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.scale(s, s);
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = 2.2;
-  ctx.lineJoin = "round";
-  ctx.lineCap = "round";
-  if (kind === "tape") {
-    ctx.strokeRect(-22, -14, 44, 28);
-    ctx.beginPath();
-    ctx.arc(-9, -2, 4.5, 0, Math.PI * 2);
-    ctx.arc(9, -2, 4.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-12, 14);
-    ctx.lineTo(-9, 7);
-    ctx.lineTo(9, 7);
-    ctx.lineTo(12, 14);
-    ctx.stroke();
-  } else if (kind === "disc") {
-    ctx.beginPath();
-    ctx.arc(0, 0, 19, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, 12, -0.4, 1.1);
-    ctx.stroke();
-  } else if (kind === "mic") {
-    ctx.beginPath();
-    ctx.roundRect(-9, -22, 18, 26, 9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(-6, -14);
-    ctx.lineTo(6, -14);
-    ctx.moveTo(-6, -8);
-    ctx.lineTo(6, -8);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, -6, 14, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, 8);
-    ctx.lineTo(0, 21);
-    ctx.moveTo(-8, 21);
-    ctx.lineTo(8, 21);
-    ctx.stroke();
-  } else if (kind === "pendant") {
-    ctx.beginPath();
-    ctx.moveTo(0, -22);
-    ctx.lineTo(0, -13);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.roundRect(-13, -13, 26, 34, 6);
-    ctx.stroke();
-    ctx.font = '600 15px ' + SERIF;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("999", 0, 5);
-  } else if (kind === "candle") {
-    ctx.strokeRect(-9, -6, 18, 28);
-    ctx.beginPath();
-    ctx.moveTo(0, -9);
-    ctx.lineTo(0, -13);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -26);
-    ctx.quadraticCurveTo(8, -17, 0, -12);
-    ctx.quadraticCurveTo(-8, -17, 0, -26);
-    ctx.fill();
-  }
-  ctx.restore();
-}
+const ALBUM_MARKS = [
+  ["GB&GR", "2018"],
+  ["DRFL", "2019"],
+  ["LND", "2020"],
+  ["FD", "2021"],
+];
 
-export async function renderVigilPass({ number, date, period, lit, relics, text, lang }) {
-  const T = { ...DEFAULT_TEXT, ...(text || {}) };
-  try {
-    const sample = Object.values(T).join(" ") + relics.map((r) => r.short).join(" ");
-    await Promise.all([
-      document.fonts.load('600 120px "Cormorant Garamond"', sample),
-      document.fonts.load('500 30px "Noto Serif CJK SC"', sample),
-      document.fonts.load('500 30px "Noto Sans Devanagari"', sample),
-      document.fonts.load('500 30px ' + SANS, sample),
-    ]);
-    await document.fonts.ready;
-  } catch {}
+/**
+ * @param {object} o
+ * @param {number} o.number global vigil id
+ * @param {string} o.country country display name
+ * @param {number} o.countryLights
+ * @param {string} o.time local time string
+ * @param {string} o.date date string
+ * @param {string} o.tribute optional line
+ * @param {boolean[]} o.stamps 4 album unlocked flags
+ * @param {HTMLImageElement[]} o.covers album covers
+ * @param {object} o.text localized labels
+ */
+export async function renderVigilPass(o) {
+  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+  const text = o.text || {};
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
 
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  const rnd = mulberry32(999);
-
-  // outer backdrop
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#120c12");
-  bg.addColorStop(0.5, "#0b0908");
-  bg.addColorStop(1, "#140d09");
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#040712");
+  bg.addColorStop(0.5, "#0b132b");
+  bg.addColorStop(1, "#05070e");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = "rgba(220,228,255," + (0.15 + rnd() * 0.5).toFixed(2) + ")";
+    ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, 0.5 + rnd() * 1.2, 0, Math.PI * 2); ctx.fill();
+  }
+  const moon = ctx.createRadialGradient(W * 0.5, 120, 0, W * 0.5, 120, 520);
+  moon.addColorStop(0, "rgba(150,170,255,0.16)");
+  moon.addColorStop(1, "rgba(150,170,255,0)");
+  ctx.fillStyle = moon;
+  ctx.fillRect(0, 0, W, H);
 
-  const X = 48, Y = 44, TW = W - 96, TH = H - 88;
-  const perfY = 905;
-  const R = 26, NR = 30;
-
-  // gradient rim glow
+  const tx = 60, ty = 50, tw = W - 120, th = H - 100, notchY = 905;
   ctx.save();
-  ticketPath(ctx, X, Y, TW, TH, R, perfY, NR);
-  ctx.shadowColor = "rgba(214, 150, 80, 0.35)";
-  ctx.shadowBlur = 40;
-  ctx.fillStyle = "#14100e";
+  ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 18;
+  ticketPath(ctx, tx, ty, tw, th, 28, notchY, 22);
+  const card = ctx.createLinearGradient(0, ty, 0, ty + th);
+  card.addColorStop(0, "#0e1530");
+  card.addColorStop(0.55, "#0a1024");
+  card.addColorStop(1, "#070a18");
+  ctx.fillStyle = card;
   ctx.fill();
   ctx.restore();
-
-  // ticket body
-  ctx.save();
-  ticketPath(ctx, X, Y, TW, TH, R, perfY, NR);
-  ctx.clip();
-  const body = ctx.createLinearGradient(X, Y, X + TW, Y + TH);
-  body.addColorStop(0, "#1d1518");
-  body.addColorStop(0.45, "#15100f");
-  body.addColorStop(1, "#1b130d");
-  ctx.fillStyle = body;
-  ctx.fillRect(X, Y, TW, TH);
-
-  // soft colored haze
-  const haze1 = ctx.createRadialGradient(X + 120, Y + 140, 10, X + 120, Y + 140, 520);
-  haze1.addColorStop(0, "rgba(140, 96, 190, 0.22)");
-  haze1.addColorStop(1, "rgba(140, 96, 190, 0)");
-  ctx.fillStyle = haze1;
-  ctx.fillRect(X, Y, TW, TH);
-  const haze2 = ctx.createRadialGradient(X + TW - 80, Y + TH - 260, 10, X + TW - 80, Y + TH - 260, 560);
-  haze2.addColorStop(0, "rgba(214, 140, 70, 0.22)");
-  haze2.addColorStop(1, "rgba(214, 140, 70, 0)");
-  ctx.fillStyle = haze2;
-  ctx.fillRect(X, Y, TW, TH);
-
-  // giant watermark 999
-  ctx.save();
-  ctx.font = '600 520px ' + SERIF;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "rgba(236, 214, 180, 0.035)";
-  ctx.fillText("999", W / 2, 520);
-  ctx.restore();
-
-  // stars
-  for (let i = 0; i < 90; i++) {
-    const sx = X + rnd() * TW;
-    const sy = Y + rnd() * 330;
-    const a = 0.08 + rnd() * 0.35;
-    ctx.fillStyle = `rgba(245, 226, 196, ${a})`;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 0.6 + rnd() * 1.3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // film grain
-  const gcv = document.createElement("canvas");
-  gcv.width = W;
-  gcv.height = H;
-  const gctx = gcv.getContext("2d");
-  const grain = gctx.createImageData(W, H);
-  const gd = grain.data;
-  for (let i = 0; i < gd.length; i += 4) {
-    const v = 110 + Math.floor(rnd() * 80);
-    gd[i] = gd[i + 1] = gd[i + 2] = v;
-    gd[i + 3] = 16;
-  }
-  gctx.putImageData(grain, 0, 0);
-  ctx.drawImage(gcv, 0, 0);
-  ctx.restore();
-
-  // rim stroke with warm amber / purple-gold gradient
-  const rim = ctx.createLinearGradient(X, Y, X + TW, Y + TH);
-  rim.addColorStop(0, "rgba(176, 132, 226, 0.95)");
-  rim.addColorStop(0.35, "rgba(226, 190, 130, 0.9)");
-  rim.addColorStop(0.7, "rgba(226, 156, 84, 0.95)");
-  rim.addColorStop(1, "rgba(190, 140, 220, 0.9)");
-  ctx.save();
-  ticketPath(ctx, X + 1, Y + 1, TW - 2, TH - 2, R, perfY, NR);
-  ctx.strokeStyle = rim;
-  ctx.lineWidth = 3;
+  ticketPath(ctx, tx, ty, tw, th, 28, notchY, 22);
+  ctx.strokeStyle = "rgba(245,200,110,0.45)";
+  ctx.lineWidth = 1.5;
   ctx.stroke();
-  ticketPath(ctx, X + 16, Y + 16, TW - 32, TH - 32, R - 8, perfY, NR + 8);
-  ctx.strokeStyle = "rgba(226, 196, 150, 0.22)";
+  ticketPath(ctx, tx + 14, ty + 14, tw - 28, th - 28, 20, notchY, 12);
+  ctx.strokeStyle = "rgba(155,135,245,0.28)";
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.restore();
 
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // header
-  ctx.fillStyle = "rgba(232, 206, 164, 0.85)";
-  ctx.font = '500 24px ' + SERIF;
-  spaced(ctx, T.header, W / 2, 132, 5);
-  ctx.fillStyle = "rgba(200, 176, 150, 0.6)";
-  fitFont(ctx, T.sub, "400", 20, SANS, 700);
-  spaced(ctx, T.sub, W / 2, 166, lang === "hi" ? 1 : 4);
+  ctx.fillStyle = "rgba(245,200,110,0.95)";
+  fitFont(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", "600", 28, SERIF, tw - 120);
+  spaced(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", W / 2, ty + 78, 3);
+  ctx.fillStyle = "rgba(220,224,245,0.75)";
+  fitFont(ctx, text.sub || "", "400", 24, SANS, tw - 140);
+  ctx.fillText(text.sub || "", W / 2, ty + 116);
 
-  // big 999 with glow
   ctx.save();
-  ctx.font = '600 230px ' + SERIF;
-  ctx.shadowColor = "rgba(236, 190, 120, 0.55)";
-  ctx.shadowBlur = 46;
-  const t999 = ctx.createLinearGradient(0, 200, 0, 450);
-  t999.addColorStop(0, "#fbefd8");
-  t999.addColorStop(1, "#d9a869");
-  ctx.fillStyle = t999;
-  ctx.fillText("999", W / 2, 400);
+  ctx.shadowColor = "rgba(200,210,255,0.55)"; ctx.shadowBlur = 36;
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "600 190px " + SERIF;
+  ctx.fillText("999", W / 2, ty + 320);
   ctx.restore();
 
-  ctx.fillStyle = "rgba(226, 206, 180, 0.78)";
-  ctx.font = 'italic 500 30px ' + SERIF;
-  ctx.fillText("Legends Never Die", W / 2, 482);
+  ctx.fillStyle = "rgba(245,200,110,0.9)";
+  ctx.font = "500 24px " + SERIF;
+  spaced(ctx, text.turning || "TURNING 666 INTO 999", W / 2, ty + 404, 4);
 
-  // divider
-  ctx.strokeStyle = "rgba(226, 196, 150, 0.25)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(150, 516);
-  ctx.lineTo(750, 516);
-  ctx.stroke();
+  const line = (y) => {
+    const g = ctx.createLinearGradient(tx + 60, 0, tx + tw - 60, 0);
+    g.addColorStop(0, "rgba(245,200,110,0)");
+    g.addColorStop(0.5, "rgba(245,200,110,0.6)");
+    g.addColorStop(1, "rgba(245,200,110,0)");
+    ctx.strokeStyle = g; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tx + 60, y); ctx.lineTo(tx + tw - 60, y); ctx.stroke();
+  };
+  line(ty + 418);
 
-  // keeper number
-  ctx.fillStyle = "rgba(200, 176, 150, 0.7)";
-  ctx.font = '500 20px ' + SERIF;
-  fitFont(ctx, T.keeper, "500", 20, SERIF, 700);
-  spaced(ctx, T.keeper, W / 2, 556, 3);
-  const numStr = "NO. " + String(number).padStart(6, "0");
-  ctx.save();
-  ctx.font = '600 84px ' + SERIF;
-  ctx.shadowColor = "rgba(200, 150, 230, 0.35)";
-  ctx.shadowBlur = 24;
-  ctx.fillStyle = "#f3e6d2";
-  spaced(ctx, numStr, W / 2, 636, 6);
-  ctx.restore();
+  ctx.fillStyle = "rgba(200,206,235,0.7)";
+  fitFont(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", "500", 22, SANS, tw - 160);
+  spaced(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", W / 2, ty + 444, 3);
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "600 84px " + SERIF;
+  ctx.fillText("NO. " + String(o.number || 1).padStart(6, "0"), W / 2, ty + 530);
 
-  // date + badge row
-  const night = period === "night" || period === "dusk";
-  const badgeText = night ? T.night : period === "dawn" ? T.dawn : T.day;
-  ctx.font = '500 28px ' + SERIF;
-  const dateW = ctx.measureText(date).width;
-  ctx.font = '500 22px ' + SANS;
-  const badgeTextW = ctx.measureText(badgeText).width + 56;
-  const groupW = dateW + 24 + badgeTextW;
-  const groupX = W / 2 - groupW / 2;
-  ctx.font = '500 28px ' + SERIF;
-  ctx.fillStyle = "rgba(232, 214, 190, 0.88)";
-  ctx.textAlign = "left";
-  ctx.fillText(date, groupX, 700);
-  // badge
-  const bx = groupX + dateW + 24, by = 690;
-  ctx.font = '500 22px ' + SANS;
-  const bw = ctx.measureText(badgeText).width + 56;
-  ctx.beginPath();
-  ctx.roundRect(bx, by - 24, bw, 36, 18);
-  ctx.fillStyle = night ? "rgba(120, 86, 180, 0.28)" : "rgba(214, 150, 80, 0.25)";
-  ctx.fill();
-  ctx.strokeStyle = night ? "rgba(190, 160, 240, 0.55)" : "rgba(236, 190, 120, 0.6)";
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.fillStyle = "#f0e2cc";
-  ctx.textAlign = "left";
-  ctx.fillText(badgeText, bx + 40, by + 2);
-  // tiny moon/sun
-  ctx.beginPath();
-  ctx.arc(bx + 22, by - 6, 7, 0, Math.PI * 2);
-  ctx.fillStyle = night ? "#d9c8f2" : "#f2c98a";
-  ctx.fill();
-  if (night) {
-    ctx.beginPath();
-    ctx.arc(bx + 26, by - 9, 6, 0, Math.PI * 2);
-    ctx.fillStyle = "#2a1f33";
-    ctx.fill();
-  }
+  const rows = [
+    [text.country || "COUNTRY", o.country || "—"],
+    [text.countryLights || "LIGHTS FROM THIS COUNTRY", String(o.countryLights ?? "—")],
+    [text.time || "LOCAL TIME", (o.date ? o.date + "  " : "") + (o.time || "")],
+  ];
+  let y = ty + 590;
+  rows.forEach(([k, v]) => {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "rgba(200,206,235,0.62)";
+    fitFont(ctx, k, "500", 21, SANS, 330);
+    ctx.fillText(k, tx + 70, y);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#f4efe4";
+    fitFont(ctx, v, "600", 30, SERIF, 360);
+    ctx.fillText(v, tx + tw - 70, y + 2);
+    y += 58;
+  });
   ctx.textAlign = "center";
 
-  // relic badges
-  const colors = ["#8f8cff", "#f0a24e", "#d9453f", "#c79bea", "#f3c56b"];
-  const startX = 170, gap = 140;
-  relics.forEach((r, i) => {
-    const cx = startX + i * gap;
-    const cy = 790;
-    const on = lit.includes(r.id);
+  const tribute = o.tribute || text.quote || "Long Live 999";
+  ctx.fillStyle = "rgba(230,222,255,0.85)";
+  const s = fitFont(ctx, "“" + tribute + "”", "italic 500", 28, SERIF, tw - 160, 16);
+  ctx.font = "italic 500 " + s + "px " + SERIF;
+  ctx.fillText("“" + tribute + "”", W / 2, y + 8);
+
+  ctx.setLineDash([6, 8]);
+  ctx.strokeStyle = "rgba(245,200,110,0.45)";
+  ctx.beginPath(); ctx.moveTo(tx + 34, notchY); ctx.lineTo(tx + tw - 34, notchY); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = "rgba(200,206,235,0.7)";
+  ctx.font = "500 20px " + SANS;
+  spaced(ctx, text.stamps || "UNLOCKED ALBUM MEMORIES", W / 2, notchY + 44, 3);
+  const size = 140, gap = 26;
+  const totalW = size * 4 + gap * 3;
+  const x0 = (W - totalW) / 2;
+  for (let i = 0; i < 4; i++) {
+    const x = x0 + i * (size + gap);
+    const yy = notchY + 64;
+    const lit = !o.stamps || o.stamps[i];
     ctx.save();
-    if (on) {
-      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 60);
-      g.addColorStop(0, colors[i] + "aa");
-      g.addColorStop(1, colors[i] + "00");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, 60, 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.beginPath();
-    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
-    ctx.fillStyle = on ? "rgba(20, 14, 12, 0.85)" : "rgba(20, 14, 12, 0.5)";
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = on ? colors[i] : "rgba(200, 180, 160, 0.25)";
-    ctx.stroke();
-    drawRelicGlyph(ctx, r.id, cx, cy, 0.95, on ? "#f6ead6" : "rgba(200, 180, 160, 0.35)");
+    ctx.rect(x, yy, size, size);
+    ctx.clip();
+    if (!lit) ctx.globalAlpha = 0.25;
+    drawAlbumStamp(ctx, i, x, yy, size);
     ctx.restore();
-    ctx.font = '500 17px ' + SANS;
-    ctx.fillStyle = on ? "rgba(236, 218, 194, 0.85)" : "rgba(200, 180, 160, 0.4)";
-    fitFont(ctx, r.short, "500", 17, SANS, 140, 11);
-    ctx.fillText(r.short, cx, 856);
-  });
-
-  // perforation
-  ctx.save();
-  ctx.setLineDash([6, 10]);
-  ctx.strokeStyle = "rgba(226, 196, 150, 0.45)";
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.moveTo(X + NR + 14, perfY);
-  ctx.lineTo(X + TW - NR - 14, perfY);
-  ctx.stroke();
-  ctx.restore();
-
-  // stub
-  ctx.fillStyle = "#f1dfc4";
-  ctx.font = '600 40px ' + SERIF;
-  spaced(ctx, "999 FOREVER", W / 2, 985, 6);
-  ctx.fillStyle = "rgba(214, 180, 230, 0.9)";
-  ctx.font = 'italic 500 30px ' + SERIF;
-  ctx.fillText(T.turning, W / 2, 1028);
-  ctx.fillStyle = "rgba(220, 200, 176, 0.7)";
-  ctx.font = '400 20px ' + SANS;
-  fitFont(ctx, T.quote, "400", 20, SANS, 700);
-  ctx.fillText(T.quote, W / 2, 1064);
-
-  // barcode-like lines derived from number
-  const br = mulberry32(number * 7919 + 999);
-  let bxp = 250;
-  const byTop = 1096;
-  while (bxp < 650) {
-    const w = 1 + Math.floor(br() * 4);
-    ctx.fillStyle = `rgba(236, 214, 180, ${0.35 + br() * 0.45})`;
-    ctx.fillRect(bxp, byTop, w, 46);
-    bxp += w + 2 + Math.floor(br() * 4);
+    ctx.strokeStyle = lit ? "rgba(245,200,110,0.8)" : "rgba(255,255,255,0.2)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, yy, size, size);
+    ctx.fillStyle = lit ? "rgba(245,220,170,0.95)" : "rgba(200,206,235,0.5)";
+    ctx.font = "600 20px " + SERIF;
+    ctx.fillText(ALBUM_MARKS[i][0] + " · " + ALBUM_MARKS[i][1], x + size / 2, yy + size + 28);
   }
-  ctx.fillStyle = "rgba(200, 180, 160, 0.6)";
-  ctx.font = '500 18px ' + SERIF;
-  spaced(ctx, `JUICEWRLDSTOMB  ·  ${String(number).padStart(6, "0")}  ·  12.08`, W / 2, 1172, 3);
 
-  return new Promise((resolve) => canvas.toBlob((b) => resolve({ blob: b, canvas }), "image/png"));
+  ctx.fillStyle = "rgba(200,206,235,0.55)";
+  ctx.font = "400 18px " + SANS;
+  ctx.fillText("JUICEWRLDSTOMB · 999", W / 2, ty + th - 30);
+
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
 }

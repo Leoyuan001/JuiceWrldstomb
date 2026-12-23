@@ -1,1206 +1,1378 @@
-import { createSoundscape } from "./audio.js";
+import { LANGS, detectLang, saveLang, t } from "./i18n.js";
+import { ALBUMS, createAudioEngine } from "./audio.js";
+import { createPuzzle, puzzleGrid } from "./puzzle.js";
+import { createEarth } from "./earth.js";
+import { lightCountry } from "./api.js";
+import { countryName, guessCountryFromTimezone } from "./countries.js";
 import { renderVigilPass } from "./pass.js";
-import { LANGS, STRINGS, detectLang, saveLang, t, relicText } from "./i18n.js";
 
-const BASE = import.meta.env.BASE_URL;
-const STORE = {
-  lit: "juicewrldstomb-v3-lit",
-  // fresh keys for the production counter namespace, so earlier test visits don't block a real count
-  counted: "juicewrldstomb-v3p-counted",
-  number: "juicewrldstomb-v3p-number",
-  global: "juicewrldstomb-v3p-global",
-  localSeq: "juicewrldstomb-v3p-local-seq",
-  track: "juicewrldstomb-v3-track",
-  muted: "juicewrldstomb-v3-muted",
-  volume: "juicewrldstomb-v3-volume",
+const BASE = import.meta.env.BASE_URL || "/";
+const SAVE_KEY = "juicewrldstomb-v4";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+const params = new URLSearchParams(location.search);
+const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const skipLight = params.get("nolight") === "1";
+
+const TOMB_SCENE = {
+  src: BASE + "assets/tomb-dusk-wide.jpg",
+  w: 1280,
+  h: 720,
+  tomb: { x: 0.468, y: 0.128, w: 0.305, h: 0.455 },
+  mic: { x: 0.392, y: 0.455, w: 0.052, h: 0.355 },
+  mail: { x: 0.784, y: 0.498, w: 0.176, h: 0.338 },
+  shards: [
+    { src: "assets/shard-stone-a.webp", x: 0.292, y: 0.805, w: 0.078, r: -16 },
+    { src: "assets/shard-stone-c.webp", x: 0.348, y: 0.868, w: 0.064, r: 18 },
+    { src: "assets/shard-key.webp", x: 0.438, y: 0.812, w: 0.118, r: -7, interactive: true },
+    { src: "assets/shard-stone-b.webp", x: 0.575, y: 0.872, w: 0.058, r: 28 },
+    { src: "assets/shard-stone-d.webp", x: 0.642, y: 0.828, w: 0.054, r: -24 },
+  ],
 };
-// Free, CORS-enabled counter (counterapi.dev v1 was retired with HTTP 410 and v2 needs an API key).
-const COUNTER = {
-  get: "https://abacus.jasoncameron.dev/get/juicewrldstomb-999-v3/vigil-lights",
-  hit: "https://abacus.jasoncameron.dev/hit/juicewrldstomb-999-v3/vigil-lights",
+
+const SCENES = {
+  land: TOMB_SCENE,
+  port: TOMB_SCENE,
 };
 
-const RELICS = [
-  {
-    id: "tape",
-    name: "蓝车磁带",
-    album: "Goodbye & Good Riddance · 2018",
-    short: "蓝车磁带",
-    color: "#7d7bff",
-    glow: "rgba(112, 104, 255, 0.62)",
-    hold: true,
-    ritual: "按住，把磁带推进去",
-    quoteZh: "蓝色的磁带，装着他最早被全世界听见的声音。",
-    quoteEn: "Goodbye & Good Riddance — the blue tape that started it all.",
-    pos: { land: [0.14, 0.8], port: [0.15, 0.73] },
-    glowAt: { land: [0.2, 0.74], port: [0.22, 0.78] },
-  },
-  {
-    id: "disc",
-    name: "PS1 光盘",
-    album: "Death Race for Love · 2019",
-    short: "PS1 光盘",
-    color: "#f0a24e",
-    glow: "rgba(240, 146, 58, 0.62)",
-    hold: true,
-    ritual: "按住，让光盘转起来",
-    quoteZh: "光盘缓缓转起来，像一场关于爱的比赛。",
-    quoteEn: "Death Race for Love — keep racing, keep loving.",
-    pos: { land: [0.85, 0.77], port: [0.85, 0.71] },
-    glowAt: { land: [0.8, 0.72], port: [0.78, 0.72] },
-  },
-  {
-    id: "mic",
-    name: "录音棚复古麦",
-    album: "1-Hour Freestyle",
-    short: "复古麦",
-    color: "#d9453f",
-    glow: "rgba(196, 40, 52, 0.6)",
-    hold: true,
-    ritual: "按住，打开麦克风",
-    quoteZh: "录音棚的灯亮了，一个小时的即兴，从不间断。",
-    quoteEn: "1-Hour Freestyle — one hour, no stopping.",
-    pos: { land: [0.69, 0.7], port: [0.72, 0.64] },
-    glowAt: { land: [0.66, 0.66], port: [0.7, 0.82] },
-  },
-  {
-    id: "pendant",
-    name: "999 银吊坠",
-    album: "666 → 999",
-    short: "999 吊坠",
-    color: "#c79bea",
-    glow: "rgba(176, 120, 230, 0.62)",
-    hold: false,
-    ritual: "点一下，把 666 翻成 999",
-    quoteZh: "把不好的事，翻过来，变成积极的事。",
-    quoteEn: "Turning whatever bad into something positive.",
-    pos: { land: [0.31, 0.71], port: [0.28, 0.64] },
-    glowAt: { land: [0.34, 0.68], port: [0.3, 0.82] },
-  },
-  {
-    id: "candle",
-    name: "守夜白蜡烛",
-    album: "Legends Never Die · 2020",
-    short: "白蜡烛",
-    color: "#f3c56b",
-    glow: "rgba(243, 190, 96, 0.72)",
-    hold: true,
-    ritual: "按住，点燃蜡烛",
-    quoteZh: "传奇永不逝去。",
-    quoteEn: "Legends Never Die.",
-    pos: { land: [0.585, 0.85], port: [0.5, 0.755] },
-    glowAt: { land: [0.55, 0.76], port: [0.6, 0.78] },
-  },
-];
+const LANTERN = { w: 1920, h: 1056, cx: 943.7, cy: 1983.5, r: 1366.5 };
 
-const $ = (s) => document.querySelector(s);
-const tomb = $("#tomb");
-const tombArt = $("#tomb-art");
-const glows = $("#glows");
-const flash = $("#flash");
-const fx = $("#fx");
-const relicsEl = $("#relics");
-const gate = $("#gate");
-const hint = $("#hint");
-const whisper = $("#whisper");
-const progressText = $("#progress-text");
-const orbRow = $("#orb-row");
-const passBtn = $("#pass-btn");
-const globalCount = $("#global-count");
-const periodSwitch = $("#period-switch");
-const periodSwitchLabel = $("#period-switch-label");
-const audioToggle = $("#audio-toggle");
-const volumeEl = $("#volume");
-const radioPop = $("#radio-pop");
-const radioBtn = $("#radio-btn");
-const filmModal = $("#film-modal");
-const filmVideo = $("#film-video");
-const passModal = $("#pass-modal");
-const passImg = $("#pass-img");
-const passDownload = $("#pass-download");
-const mp3Input = $("#mp3-input");
-const mp3Play = $("#mp3-play");
-const mp3Name = $("#mp3-name");
-const mp3Seek = $("#mp3-seek");
+function freshState() {
+  const grid = puzzleGrid();
+  const n = grid.cols * grid.rows;
+  return {
+    album: 0,
+    placed: ALBUMS.map(() => Array(n).fill(false)),
+    done: [false, false, false, false],
+    unlocked: null,
+    muted: false,
+    volume: 0.7,
+    pieceCount: n,
+    sealFlipped: false,
+    lanternsGathered: false,
+    passIssued: false,
+  };
+}
+function loadState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
+    if (raw && Array.isArray(raw.done)) return { ...freshState(), ...raw };
+  } catch {}
+  return freshState();
+}
 
 let lang = detectLang();
-let globalLoaded = false;
-
-const sound = createSoundscape();
-const localAudio = new Audio();
-localAudio.preload = "auto";
-
-function lsGet(k, fallback = null) {
-  try {
-    const v = localStorage.getItem(k);
-    return v === null ? fallback : v;
-  } catch {
-    return fallback;
-  }
-}
-function lsSet(k, v) {
-  try {
-    localStorage.setItem(k, v);
-  } catch {}
+let state = loadState();
+if (localPreview && params.get("unlockAll") === "1") {
+  state.done = [true, true, true, true];
+  state.placed = ALBUMS.map(() => Array(state.placed[0].length).fill(true));
+  state.unlocked = "fd";
 }
 
-const state = {
-  entered: false,
-  lit: new Set(JSON.parse(lsGet(STORE.lit, "[]")) || []),
-  period: "night",
-  override: null,
-  pointer: { x: window.innerWidth / 2, y: window.innerHeight * 0.55 },
-  pointerSmooth: { x: window.innerWidth / 2, y: window.innerHeight * 0.55 },
-  hasPointer: false,
-  finale: false,
-  finaleStart: 0,
-  muted: lsGet(STORE.muted, "0") === "1",
-  volume: Number(lsGet(STORE.volume, "70")) / 100,
-  number: Number(lsGet(STORE.number, "0")) || 0,
-  global: Number(lsGet(STORE.global, "0")) || 0,
-  globalOnline: false,
-  holdTarget: null,
-  holdStart: 0,
-};
+const audio = createAudioEngine();
+const earth = createEarth($("#earth"));
+const gate = $("#gate");
+const intro = $("#intro");
+const introVideo = $("#intro-video");
+const tomb = $("#tomb");
+const puzzleEl = $("#puzzle");
+const tribute = $("#tribute");
+const tributeVideo = $("#tribute-video");
+const finale = $("#finale");
+const lanternVideo = $("#lantern-video");
+const legoVideo = $("#lego-video");
+const stage = $("#stage");
+const tombArt = $("#tomb-art");
+const hint = $("#hint");
+const nowPlaying = $("#now-playing");
 
-const isPortrait = () => window.innerHeight > window.innerWidth;
-const darkPeriod = () => state.period === "night" || state.period === "dusk";
+let sceneKey = "land";
+let introLeaving = false;
+let leaveTimer = 0;
+let finaleStarted = false;
+let gathering = false;
+let puzzleBusy = false;
+let sealBound = false;
 
-function currentHour() {
-  const forced = new URLSearchParams(window.location.search).get("hour");
-  if (forced !== null && forced !== "" && !Number.isNaN(Number(forced))) return Number(forced);
-  return new Date().getHours();
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
 }
-function periodFromHour(hour) {
-  if (hour >= 5 && hour < 8) return "dawn";
-  if (hour >= 8 && hour < 17) return "day";
-  if (hour >= 17 && hour < 19) return "dusk";
-  return "night";
-}
+function T(key, vars) { return t(lang, key, vars); }
+function allDone() { return state.done.every(Boolean); }
 
-function artForPeriod() {
-  const p = isPortrait() ? "-portrait" : "";
-  if (state.period === "night") return BASE + "assets/tomb-night" + p + ".jpg";
-  if (state.period === "dusk") return BASE + "assets/tomb-dusk" + (isPortrait() ? "" : "-wide") + ".jpg";
-  return BASE + "assets/tomb-day" + p + ".jpg";
-}
-
-function relicPos(r) {
-  const [x, y] = isPortrait() ? r.pos.port : r.pos.land;
-  return { x: x * window.innerWidth, y: y * window.innerHeight };
-}
-function glowPos(r) {
-  const [x, y] = isPortrait() ? r.glowAt.port : r.glowAt.land;
-  return { x: x * 100, y: y * 100 };
-}
-
-/* ---------------- relic artwork ---------------- */
-function relicSVG(r) {
-  switch (r.id) {
-    case "tape":
-      return '<svg viewBox="0 0 64 44" aria-hidden="true">' +
-        '<defs><linearGradient id="tg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3c55c9"/><stop offset="1" stop-color="#1d2a78"/></linearGradient></defs>' +
-        '<rect x="2" y="2" width="60" height="40" rx="4" fill="url(#tg)" stroke="#9fb0ff" stroke-width="1.4"/>' +
-        '<rect x="8" y="7" width="48" height="17" rx="2" fill="#e8ecff" opacity="0.92"/>' +
-        '<text x="32" y="19.5" font-size="8.5" text-anchor="middle" fill="#26327f" font-family="serif" font-style="italic">Juice WRLD</text>' +
-        '<circle cx="22" cy="32" r="5" fill="#0f153d" stroke="#8d9bf0" stroke-width="1"/>' +
-        '<circle cx="42" cy="32" r="5" fill="#0f153d" stroke="#8d9bf0" stroke-width="1"/>' +
-        '<path d="M27 32h10" stroke="#8d9bf0" stroke-width="1.2"/>' +
-        '<path d="M16 40l3-5h26l3 5" fill="none" stroke="#8d9bf0" stroke-width="1"/>' +
-        '</svg>';
-    case "disc":
-      return '<svg viewBox="0 0 52 52" aria-hidden="true">' +
-        '<defs><radialGradient id="dg" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#f4f1ff"/><stop offset="0.35" stop-color="#b9c6e8"/><stop offset="0.6" stop-color="#e9d7f2"/><stop offset="0.8" stop-color="#a7d8d0"/><stop offset="1" stop-color="#8f9cc4"/></radialGradient></defs>' +
-        '<g class="disc-rotor">' +
-        '<circle cx="26" cy="26" r="24" fill="url(#dg)" stroke="#dfe4f5" stroke-width="1"/>' +
-        '<circle cx="26" cy="26" r="15" fill="none" stroke="#2b2f3a" stroke-width="0.6" opacity="0.35"/>' +
-        '<circle cx="26" cy="26" r="8" fill="#c9ccd6" stroke="#7d8294" stroke-width="0.8"/>' +
-        '<circle cx="26" cy="26" r="4.2" fill="#15161c"/>' +
-        '<path d="M26 4a22 22 0 0 1 19 11" fill="none" stroke="#fff" stroke-width="1.6" opacity="0.55" stroke-linecap="round"/>' +
-        '</g></svg>';
-    case "mic":
-      return '<svg viewBox="0 0 40 64" aria-hidden="true">' +
-        '<defs><linearGradient id="mg" x1="0" x2="1"><stop offset="0" stop-color="#6d6a66"/><stop offset="0.5" stop-color="#d8d2c6"/><stop offset="1" stop-color="#5e5a55"/></linearGradient></defs>' +
-        '<rect x="9" y="2" width="22" height="30" rx="11" fill="url(#mg)" stroke="#3a3530" stroke-width="1"/>' +
-        '<path d="M12 10h16M12 15h16M12 20h16M12 25h16M20 4v26" stroke="#3b3631" stroke-width="0.8" opacity="0.7"/>' +
-        '<path d="M5 24a15 15 0 0 0 30 0" fill="none" stroke="#b9b1a4" stroke-width="2.2"/>' +
-        '<rect x="18" y="39" width="4" height="20" fill="url(#mg)"/>' +
-        '<rect x="10" y="58" width="20" height="4" rx="1.5" fill="#8b847a"/>' +
-        '<circle class="mic-led" cx="20" cy="36" r="2" fill="#5a1a1a"/>' +
-        '</svg>';
-    case "pendant":
-      return '<svg viewBox="0 0 44 64" aria-hidden="true">' +
-        '<defs><linearGradient id="pg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f2f2f4"/><stop offset="0.5" stop-color="#b9bcc4"/><stop offset="1" stop-color="#e6e7ea"/></linearGradient></defs>' +
-        '<path d="M8 0c4 8 8 10 14 12 6-2 10-4 14-12" fill="none" stroke="#c8cad1" stroke-width="1.6" stroke-dasharray="2 1.6"/>' +
-        '<circle cx="22" cy="15" r="3" fill="none" stroke="#c8cad1" stroke-width="1.6"/>' +
-        '<g class="pendant-flip">' +
-        '<rect x="7" y="19" width="30" height="42" rx="6" fill="url(#pg)" stroke="#8b8e97" stroke-width="1.2"/>' +
-        '<text class="pendant-num" x="22" y="47" font-size="17" text-anchor="middle" fill="#3a3c44" font-family="Georgia, serif" font-weight="700">666</text>' +
-        '</g></svg>';
-    case "candle":
-      return '<svg viewBox="0 0 36 70" aria-hidden="true">' +
-        '<defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#cfc6b6"/><stop offset="0.45" stop-color="#fbf6ea"/><stop offset="1" stop-color="#bdb3a2"/></linearGradient>' +
-        '<radialGradient id="fg" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fffbe6"/><stop offset="0.45" stop-color="#ffd27a"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0.2"/></radialGradient></defs>' +
-        '<path class="candle-flame" d="M18 4c6 8 8 12 5 18-1.5 3-8.5 3-10 0-3-6-1-10 5-18z" fill="url(#fg)"/>' +
-        '<path d="M18 22v6" stroke="#2a2420" stroke-width="1.4"/>' +
-        '<rect x="7" y="28" width="22" height="40" rx="3" fill="url(#cg)" stroke="#9d9384" stroke-width="0.8"/>' +
-        '<ellipse cx="18" cy="28" rx="11" ry="2.6" fill="#f4ecdd"/>' +
-        '</svg>';
-  }
-  return "";
-}
-
-function buildRelics() {
-  relicsEl.innerHTML = "";
-  RELICS.forEach((r) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "relic relic-" + r.id;
-    b.dataset.id = r.id;
-    b.style.setProperty("--c", r.color);
-    const tx = relicText(lang, r.id);
-    b.setAttribute("aria-label", t(lang, "relicAria", { name: tx.name, album: r.album, ritual: tx.ritual }));
-    b.innerHTML =
-      '<span class="relic-halo" aria-hidden="true"></span>' +
-      '<span class="relic-obj">' + relicSVG(r) + '</span>' +
-      '<span class="relic-glint" aria-hidden="true"></span>' +
-      '<span class="relic-lamp" aria-hidden="true"></span>' +
-      '<span class="relic-tag"><b>' + tx.name + '</b><i>' + tx.ritual + '</i></span>';
-    relicsEl.appendChild(b);
-
-    const g = document.createElement("span");
-    g.className = "glow glow-" + r.id;
-    g.dataset.id = r.id;
-    g.style.setProperty("--g", r.glow);
-    glows.appendChild(g);
-  });
-  orbRow.innerHTML = RELICS.map((r) => '<span class="orb" data-id="' + r.id + '" style="--c:' + r.color + '"></span>').join("");
-  placeRelics();
-  syncLitUI();
-}
-
-function placeRelics() {
-  RELICS.forEach((r) => {
-    const el = relicsEl.querySelector('.relic[data-id="' + r.id + '"]');
-    const p = relicPos(r);
-    el.style.left = p.x + "px";
-    el.style.top = p.y + "px";
-    const g = glows.querySelector('.glow[data-id="' + r.id + '"]');
-    const gp = glowPos(r);
-    g.style.left = gp.x + "%";
-    g.style.top = gp.y + "%";
-  });
-}
-
-function syncLitUI() {
-  RELICS.forEach((r) => {
-    const on = state.lit.has(r.id);
-    const el = relicsEl.querySelector('.relic[data-id="' + r.id + '"]');
-    el.classList.toggle("lit", on);
-    glows.querySelector('.glow[data-id="' + r.id + '"]').classList.toggle("on", on);
-    orbRow.querySelector('.orb[data-id="' + r.id + '"]').classList.toggle("on", on);
-    if (r.id === "pendant") {
-      const num = el.querySelector(".pendant-num");
-      if (num) num.textContent = on ? "999" : "666";
-    }
-  });
-  const n = state.lit.size;
-  progressText.textContent = t(lang, "progress", { n });
-  tomb.classList.toggle("finale", n >= 5);
-  passBtn.disabled = n < 1;
-  passBtn.classList.toggle("ready", n >= 5);
-  if (n >= 5 && !state.finale) {
-    state.finale = true;
-    state.finaleStart = performance.now();
-  }
-  updateHint();
-}
-
-function updateHint() {
-  if (!state.entered) return;
-  const n = state.lit.size;
-  if (n >= 5) {
-    hint.textContent = t(lang, "hintDone");
-  } else if (darkPeriod()) {
-    hint.textContent = t(lang, "hintNight");
-  } else {
-    hint.textContent = t(lang, "hintDay");
-  }
-}
-
-/* ---------------- period ---------------- */
-function applyPeriod() {
-  const real = periodFromHour(currentHour());
-  state.period = state.override || real;
-  tomb.className =
-    "tomb " + state.period + (isPortrait() ? " portrait" : "") + (state.lit.size >= 5 ? " finale" : "") + (state.entered ? " entered" : "");
-  const src = artForPeriod();
-  if (!tombArt.src.endsWith(src)) tombArt.src = src;
-  const dark = darkPeriod();
-  periodSwitch.setAttribute("aria-pressed", String(dark));
-  periodSwitchLabel.textContent = dark ? t(lang, "toDay") : t(lang, "toNight");
-  periodSwitch.classList.toggle("is-night", dark);
-  sound.setMode(dark ? "night" : "day");
-  placeRelics();
-  updateHint();
-}
-
-periodSwitch.addEventListener("click", () => {
-  state.override = darkPeriod() ? "day" : "night";
-  if (relicsEl.children.length) applyPeriod();
-});
-
-/* ---------------- flashlight + particles ---------------- */
-function resizeCanvas(canvas) {
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.floor(window.innerWidth * ratio);
-  canvas.height = Math.floor(window.innerHeight * ratio);
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  return ctx;
-}
-
-function punch(ctx, x, y, radius, strength) {
-  const g = ctx.createRadialGradient(x, y, 6, x, y, radius);
-  g.addColorStop(0, "rgba(0,0,0," + strength + ")");
-  g.addColorStop(0.5, "rgba(0,0,0," + strength * 0.62 + ")");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, radius, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawFlash() {
-  const ctx = resizeCanvas(flash);
-  const W = window.innerWidth, H = window.innerHeight;
-  ctx.clearRect(0, 0, W, H);
-  if (!darkPeriod()) return;
-  const n = state.lit.size;
-  const base = state.period === "night" ? 0.66 : 0.34;
-  const darkness = Math.max(state.period === "night" ? 0.36 : 0.16, base - n * 0.05 - (n >= 5 ? 0.08 : 0));
-  const radius = Math.max(190, Math.min(W, H) * (state.period === "night" ? 0.36 : 0.34));
-  ctx.fillStyle = "rgba(3, 3, 6, " + darkness + ")";
-  ctx.fillRect(0, 0, W, H);
-  ctx.globalCompositeOperation = "destination-out";
-  punch(ctx, state.pointerSmooth.x, state.pointerSmooth.y, radius, 1);
-  RELICS.forEach((r) => {
-    if (!state.lit.has(r.id)) return;
-    const [gx, gy] = isPortrait() ? r.glowAt.port : r.glowAt.land;
-    punch(ctx, gx * W, gy * H, Math.min(W, H) * 0.26, 0.55 + (r.id === "candle" ? 0.2 : 0));
-  });
-  ctx.globalCompositeOperation = "source-over";
-  const warm = ctx.createRadialGradient(state.pointerSmooth.x, state.pointerSmooth.y, 8, state.pointerSmooth.x, state.pointerSmooth.y, radius);
-  warm.addColorStop(0, "rgba(255, 228, 184, 0.22)");
-  warm.addColorStop(0.55, "rgba(214, 156, 92, 0.08)");
-  warm.addColorStop(1, "rgba(181, 104, 61, 0)");
-  ctx.fillStyle = warm;
-  ctx.beginPath();
-  ctx.arc(state.pointerSmooth.x, state.pointerSmooth.y, radius, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-const particles = [];
-const lanterns = [];
-function spawnFirefly() {
-  const litRelics = RELICS.filter((r) => state.lit.has(r.id));
-  if (!litRelics.length) return;
-  const r = litRelics[Math.floor(Math.random() * litRelics.length)];
-  const [gx, gy] = isPortrait() ? r.glowAt.port : r.glowAt.land;
-  particles.push({
-    x: gx * window.innerWidth + (Math.random() - 0.5) * 220,
-    y: gy * window.innerHeight + (Math.random() - 0.5) * 120,
-    vx: (Math.random() - 0.5) * 0.25,
-    vy: -0.12 - Math.random() * 0.25,
-    life: 0,
-    max: 260 + Math.random() * 220,
-    size: 1.2 + Math.random() * 1.8,
-    color: r.color,
-    phase: Math.random() * Math.PI * 2,
-  });
-}
-function spawnLantern() {
-  const W = window.innerWidth, H = window.innerHeight;
-  lanterns.push({
-    x: W * (0.06 + Math.random() * 0.88),
-    y: H * (0.62 + Math.random() * 0.3),
-    vy: -(0.25 + Math.random() * 0.35),
-    sway: Math.random() * Math.PI * 2,
-    size: 16 + Math.random() * 18,
-    life: 0,
-    max: 900 + Math.random() * 500,
-    hue: Math.random() < 0.5 ? "255, 206, 130" : "214, 176, 255",
-  });
-}
-
-let lastSpawn = 0;
-let lastLantern = 0;
-function drawFx(now) {
-  const ctx = resizeCanvas(fx);
-  const W = window.innerWidth, H = window.innerHeight;
-  ctx.clearRect(0, 0, W, H);
-  if (now - lastSpawn > 180) {
-    spawnFirefly();
-    lastSpawn = now;
-  }
-  if (state.lit.size >= 5 && now - lastLantern > 650 && lanterns.length < 26) {
-    spawnLantern();
-    lastLantern = now;
-  }
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.life++;
-    p.x += p.vx + Math.sin(p.life * 0.03 + p.phase) * 0.25;
-    p.y += p.vy;
-    if (p.life > p.max) {
-      particles.splice(i, 1);
-      continue;
-    }
-    const a = Math.sin((p.life / p.max) * Math.PI) * (0.45 + 0.35 * Math.sin(p.life * 0.12 + p.phase));
-    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 5);
-    g.addColorStop(0, "rgba(255, 236, 180, " + Math.max(0, a) + ")");
-    g.addColorStop(0.4, hexA(p.color, Math.max(0, a) * 0.5));
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * 5, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (state.lit.size >= 5) {
-    const stars = [[0.2, 0.2], [0.28, 0.14], [0.36, 0.21], [0.64, 0.15], [0.72, 0.22], [0.8, 0.13]];
-    ctx.save();
-    ctx.strokeStyle = "rgba(236, 214, 255, 0.22)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    stars.forEach(([x, y], i) => (i === 0 || i === 3 ? ctx.moveTo(x * W, y * H) : ctx.lineTo(x * W, y * H)));
-    ctx.stroke();
-    stars.forEach(([x, y], i) => {
-      const tw = 0.55 + 0.45 * Math.sin(now * 0.003 + i);
-      ctx.fillStyle = "rgba(245, 232, 255, " + 0.8 * tw + ")";
-      ctx.shadowColor = "rgba(214, 176, 255, 0.9)";
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(x * W, y * H, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.restore();
-  }
-  for (let i = lanterns.length - 1; i >= 0; i--) {
-    const l = lanterns[i];
-    l.life++;
-    l.y += l.vy;
-    l.sway += 0.012;
-    const x = l.x + Math.sin(l.sway) * 14;
-    if (l.life > l.max || l.y < -80) {
-      lanterns.splice(i, 1);
-      continue;
-    }
-    const a = Math.min(1, l.life / 60) * Math.min(1, (l.max - l.life) / 120) * Math.min(1, (l.y + 60) / (H * 0.25));
-    const s = l.size;
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, a);
-    const halo = ctx.createRadialGradient(x, l.y, 0, x, l.y, s * 3.2);
-    halo.addColorStop(0, "rgba(" + l.hue + ", 0.42)");
-    halo.addColorStop(1, "rgba(" + l.hue + ", 0)");
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(x, l.y, s * 3.2, 0, Math.PI * 2);
-    ctx.fill();
-    const body = ctx.createLinearGradient(x, l.y - s, x, l.y + s);
-    body.addColorStop(0, "rgba(" + l.hue + ", 0.55)");
-    body.addColorStop(0.6, "rgba(255, 226, 170, 0.92)");
-    body.addColorStop(1, "rgba(" + l.hue + ", 0.7)");
-    ctx.fillStyle = body;
-    ctx.beginPath();
-    ctx.roundRect(x - s * 0.42, l.y - s * 0.62, s * 0.84, s * 1.24, s * 0.28);
-    ctx.fill();
-    ctx.fillStyle = "rgba(90, 50, 30, 0.7)";
-    ctx.fillRect(x - s * 0.3, l.y - s * 0.7, s * 0.6, s * 0.1);
-    ctx.fillRect(x - s * 0.3, l.y + s * 0.6, s * 0.6, s * 0.08);
-    ctx.fillStyle = "rgba(120, 40, 30, 0.85)";
-    ctx.font = "600 " + Math.round(s * 0.42) + "px Georgia, serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("999", x, l.y + s * 0.04);
-    ctx.restore();
-  }
-}
-
-function hexA(hex, a) {
-  const n = parseInt(hex.slice(1), 16);
-  return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + a + ")";
-}
-
-function updateRelicReveal() {
-  const reveal = Math.max(170, Math.min(window.innerWidth, window.innerHeight) * 0.34);
-  RELICS.forEach((r) => {
-    const el = relicsEl.querySelector('.relic[data-id="' + r.id + '"]');
-    const p = relicPos(r);
-    const d = Math.hypot(p.x - state.pointerSmooth.x, p.y - state.pointerSmooth.y);
-    let vis = 1;
-    if (darkPeriod() && !state.lit.has(r.id)) {
-      vis = Math.max(0.1, Math.min(1, 1 - (d - reveal * 0.25) / (reveal * 0.95)));
-      if (state.period === "dusk") vis = Math.max(0.55, vis);
-    }
-    el.style.setProperty("--vis", vis.toFixed(3));
-    el.classList.toggle("near", d < reveal * 0.55);
-  });
-}
-
-/* ---------------- lighting relics ---------------- */
-let whisperTimer = 0;
-function showWhisper(r) {
-  const tx = relicText(lang, r.id);
-  whisper.innerHTML =
-    '<span class="w-zh"></span><span class="w-en"></span><span class="w-src"></span>';
-  whisper.querySelector(".w-zh").textContent = tx.q1;
-  whisper.querySelector(".w-en").textContent = tx.q2;
-  whisper.querySelector(".w-src").textContent = "— " + tx.name + " · " + r.album;
-  whisper.style.setProperty("--c", r.color);
-  whisper.classList.add("show");
-  window.clearTimeout(whisperTimer);
-  whisperTimer = window.setTimeout(() => whisper.classList.remove("show"), 5200);
-}
-
-function lightRelic(id) {
-  if (state.lit.has(id)) return;
-  const r = RELICS.find((x) => x.id === id);
-  const first = state.lit.size === 0;
-  state.lit.add(id);
-  lsSet(STORE.lit, JSON.stringify([...state.lit]));
-  const el = relicsEl.querySelector('.relic[data-id="' + id + '"]');
-  el.classList.add("igniting");
-  window.setTimeout(() => el.classList.remove("igniting"), 1600);
-  if (id === "pendant") el.classList.add("flipped");
-  syncLitUI();
-  showWhisper(r);
-  sound.chime(RELICS.indexOf(r));
-  if (first) registerKeeper();
-  if (state.lit.size >= 5) {
-    sound.finale();
-    window.setTimeout(() => {
-      whisper.innerHTML = '<span class="w-zh"></span><span class="w-en"></span>';
-      whisper.querySelector(".w-zh").textContent = t(lang, "finaleZh");
-      whisper.querySelector(".w-en").textContent = t(lang, "finaleEn");
-      whisper.classList.add("show");
-      window.clearTimeout(whisperTimer);
-      whisperTimer = window.setTimeout(() => whisper.classList.remove("show"), 6000);
-    }, 5400);
-  }
-}
-
-const HOLD_MS = 850;
-function beginHold(el) {
-  const id = el.dataset.id;
-  if (state.lit.has(id) || !state.entered) return;
-  if (id === "pendant") {
-    el.classList.add("flipping");
-    window.setTimeout(() => lightRelic(id), 650);
-    return;
-  }
-  state.holdTarget = el;
-  state.holdStart = performance.now();
-  el.classList.add("holding");
-}
-function endHold(el, cancelled = false) {
-  if (!state.holdTarget || state.holdTarget !== el) return;
-  state.holdTarget = null;
-  el.classList.remove("holding");
-  el.style.setProperty("--hold", 0);
-  if (cancelled) return;
-  // a tap counts as a click; holding completes the same ritual
-  completeRitual(el);
-}
-function completeRitual(el) {
-  const id = el.dataset.id;
-  if (state.lit.has(id) || el.classList.contains("ritual")) return;
-  el.classList.add("ritual");
-  window.setTimeout(() => {
-    el.classList.remove("ritual");
-    lightRelic(id);
-  }, 700);
-}
-
-relicsEl.addEventListener("pointerdown", (e) => {
-  const el = e.target.closest(".relic");
-  if (!el) return;
-  beginHold(el);
-});
-window.addEventListener("pointerup", () => {
-  if (state.holdTarget) endHold(state.holdTarget);
-});
-window.addEventListener("pointercancel", () => {
-  if (state.holdTarget) endHold(state.holdTarget, true);
-});
-relicsEl.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" && e.key !== " ") return;
-  const el = e.target.closest(".relic");
-  if (!el) return;
-  e.preventDefault();
-  if (el.dataset.id === "pendant") {
-    if (!state.lit.has("pendant")) {
-      el.classList.add("flipping");
-      window.setTimeout(() => lightRelic("pendant"), 650);
-    }
-  } else completeRitual(el);
-});
-
-function drawHolds(now) {
-  if (!state.holdTarget) return;
-  const p = Math.min(1, (now - state.holdStart) / HOLD_MS);
-  state.holdTarget.style.setProperty("--hold", p.toFixed(3));
-  if (p >= 1) {
-    const el = state.holdTarget;
-    state.holdTarget = null;
-    el.classList.remove("holding");
-    el.style.setProperty("--hold", 0);
-    completeRitual(el);
-  }
-}
-
-/* ---------------- global counter ---------------- */
-async function counterFetch(url) {
-  const ctl = new AbortController();
-  const t = window.setTimeout(() => ctl.abort(), 6000);
-  try {
-    const res = await fetch(url, { signal: ctl.signal, cache: "no-store" });
-    if (res.status === 404) return { missing: true };
-    if (!res.ok) throw new Error("bad status");
-    const data = await res.json();
-    const v = Number(data.value);
-    if (!Number.isFinite(v)) throw new Error("bad value");
-    return { value: v };
-  } finally {
-    window.clearTimeout(t);
-  }
-}
-
-function renderGlobal() {
-  const v = state.global;
-  if (Number.isFinite(v) && v > 0) {
-    globalCount.textContent = v === 1 && STRINGS[lang] && STRINGS[lang].globalOne ? t(lang, "globalOne") : t(lang, "globalN", { n: v.toLocaleString("en-US") });
-  } else {
-    globalCount.textContent = t(lang, "globalZero");
-  }
-}
-
-async function loadGlobal() {
-  try {
-    const r = await counterFetch(COUNTER.get);
-    state.global = r.missing ? 0 : r.value;
-    state.globalOnline = true;
-    lsSet(STORE.global, String(state.global));
-  } catch {
-    state.globalOnline = false;
-  }
-  globalLoaded = true;
-  renderGlobal();
-}
-
-async function registerKeeper() {
-  if (lsGet(STORE.counted) === "1" && state.number) return;
-  let number = 0;
-  try {
-    const r = await counterFetch(COUNTER.hit);
-    if (r.value) {
-      number = r.value;
-      state.global = r.value;
-      state.globalOnline = true;
-      lsSet(STORE.global, String(r.value));
-    }
-  } catch {
-    state.globalOnline = false;
-  }
-  if (!number) {
-    // offline fallback: continue from the last known global count, locally
-    const seq = Number(lsGet(STORE.localSeq, "0")) || 0;
-    number = Math.max(state.global, 0) + seq + 1;
-    lsSet(STORE.localSeq, String(seq + 1));
-    state.global = number;
-    lsSet(STORE.global, String(number));
-  }
-  state.number = number;
-  lsSet(STORE.number, String(number));
-  lsSet(STORE.counted, "1");
-  renderGlobal();
-}
-
-/* ---------------- audio controls ---------------- */
-const beatToggle = $("#beat-toggle");
-const trackButtons = [...document.querySelectorAll(".track")];
-let trackChoice = lsGet(STORE.track, "beat");
-if (!["beat", "rain", "local"].includes(trackChoice)) trackChoice = "beat";
-let beatPlaying = true;
-
-function localHasFile() {
-  return !!localAudio.src;
-}
-function localIsPlaying() {
-  return localHasFile() && !localAudio.paused && !localAudio.ended;
-}
-
-function applyAudioUI() {
-  audioToggle.setAttribute("aria-pressed", String(!state.muted));
-  audioToggle.classList.toggle("muted", state.muted);
-  audioToggle.setAttribute("aria-label", state.muted ? t(lang, "unmute") : t(lang, "mute"));
-  volumeEl.value = String(Math.round(state.volume * 100));
-  volumeEl.style.setProperty("--p", Math.round(state.volume * 100) + "%");
-
-  const labelKey = trackChoice === "rain" ? "trackRain" : trackChoice === "local" ? "trackLocal" : "beatLabel";
-  const label = t(lang, labelKey);
-  document.querySelector(".beat-label").textContent = label;
-  const active = trackChoice === "local" ? localIsPlaying() : beatPlaying;
-  beatToggle.classList.toggle("paused", !active);
-  beatToggle.setAttribute("aria-pressed", String(active));
-  const verb = active ? (trackChoice === "local" ? "mp3Pause" : "beatPause") : trackChoice === "local" ? "mp3Play" : "beatPlay";
-  const aria = trackChoice === "beat" ? t(lang, verb) : t(lang, verb) + " · " + label;
-  beatToggle.setAttribute("aria-label", aria);
-  beatToggle.title = aria;
-
-  trackButtons.forEach((b) => {
-    const on = b.dataset.track === trackChoice;
-    b.setAttribute("aria-checked", String(on));
-    b.classList.toggle("active", on);
-    const sounding = on && (b.dataset.track === "local" ? localIsPlaying() : beatPlaying);
-    b.classList.toggle("sounding", sounding);
-  });
-  mp3Play.textContent = localIsPlaying() ? "❚❚" : "▶";
-  mp3Play.setAttribute("aria-label", localIsPlaying() ? t(lang, "mp3Pause") : t(lang, "mp3Play"));
-}
-
-function setTrackChoice(next, { startLocal = false } = {}) {
-  trackChoice = next;
-  lsSet(STORE.track, next);
-  if (next === "local") {
-    sound.setPlaying(false);
-    beatPlaying = false;
-    if (startLocal && localHasFile() && localAudio.paused) localAudio.play().catch(() => {});
-  } else {
-    if (!localAudio.paused) localAudio.pause();
-    sound.setTrack(next);
-    beatPlaying = true;
-    sound.setPlaying(true);
-    if (state.entered) sound.start();
-  }
-  applyAudioUI();
-}
-
-beatToggle.addEventListener("click", () => {
-  if (trackChoice === "local") {
-    if (!localHasFile()) {
-      mp3Input.click();
-      return;
-    }
-    if (localAudio.paused) localAudio.play().catch(() => {});
-    else localAudio.pause();
-    return;
-  }
-  beatPlaying = !beatPlaying;
-  sound.setPlaying(beatPlaying);
-  if (beatPlaying && state.entered) sound.start();
-  applyAudioUI();
-});
-
-trackButtons.forEach((b) => {
-  b.addEventListener("click", () => {
-    const next = b.dataset.track;
-    if (next === "local" && !localHasFile()) {
-      mp3Input.click();
-      return;
-    }
-    if (next === trackChoice && next !== "local") {
-      // tapping the active built-in track toggles play/pause
-      beatPlaying = !beatPlaying;
-      sound.setPlaying(beatPlaying);
-      applyAudioUI();
-      return;
-    }
-    setTrackChoice(next, { startLocal: true });
-  });
-});
-
-audioToggle.addEventListener("click", () => {
-  state.muted = !state.muted;
-  lsSet(STORE.muted, state.muted ? "1" : "0");
-  sound.setMuted(state.muted);
-  localAudio.muted = state.muted;
-  applyAudioUI();
-});
-volumeEl.addEventListener("input", () => {
-  state.volume = Number(volumeEl.value) / 100;
-  lsSet(STORE.volume, String(Math.round(state.volume * 100)));
-  if (state.muted && state.volume > 0) {
-    state.muted = false;
-    lsSet(STORE.muted, "0");
-    sound.setMuted(false);
-    localAudio.muted = false;
-  }
-  sound.setVolume(state.volume);
-  localAudio.volume = state.volume;
-  applyAudioUI();
-});
-
-/* ---------------- film modal ---------------- */
-function openFilm() {
-  closeRadio();
-  filmModal.classList.remove("hidden");
-  filmVideo.muted = false;
-  filmVideo.volume = 1;
-  try {
-    filmVideo.currentTime = 0;
-  } catch {}
-  const p = filmVideo.play();
-  if (p && p.catch) {
-    p.catch(() => {
-      filmVideo.muted = true;
-      filmVideo.play().catch(() => {});
-    });
-  }
-  if (!localAudio.paused) localAudio.pause();
-  applyAudioUI();
-}
-function closeFilm() {
-  if (filmModal.classList.contains("hidden")) return;
-  filmVideo.pause();
-  filmModal.classList.add("hidden");
-  applyAudioUI();
-}
-$("#film-pill").addEventListener("click", openFilm);
-$("#projector").addEventListener("click", openFilm);
-$("#film-close").addEventListener("click", closeFilm);
-
-/* ---------------- radio ---------------- */
-function openRadio() {
-  radioPop.classList.remove("hidden");
-  radioBtn.setAttribute("aria-expanded", "true");
-}
-function closeRadio() {
-  radioPop.classList.add("hidden");
-  radioBtn.setAttribute("aria-expanded", "false");
-}
-radioBtn.addEventListener("click", (e) => {
-  e.stopPropagation();
-  radioPop.classList.contains("hidden") ? openRadio() : closeRadio();
-});
-$("#radio-prop").addEventListener("click", (e) => {
-  e.stopPropagation();
-  radioPop.classList.contains("hidden") ? openRadio() : closeRadio();
-});
-$("#radio-close").addEventListener("click", closeRadio);
-document.addEventListener("pointerdown", (e) => {
-  if (radioPop.classList.contains("hidden")) return;
-  if (radioPop.contains(e.target) || radioBtn.contains(e.target) || e.target.closest("#radio-prop")) return;
-  closeRadio();
-});
-
-let mp3Url = "";
-let mp3FileName = "";
-mp3Input.addEventListener("change", () => {
-  const f = mp3Input.files && mp3Input.files[0];
-  if (!f) return;
-  if (mp3Url) URL.revokeObjectURL(mp3Url);
-  mp3Url = URL.createObjectURL(f);
-  localAudio.src = mp3Url;
-  localAudio.volume = state.volume;
-  localAudio.muted = state.muted;
-  mp3FileName = f.name;
-  mp3Name.textContent = f.name;
-  mp3Play.disabled = false;
-  mp3Seek.disabled = false;
-  setTrackChoice("local", { startLocal: true });
-});
-mp3Play.addEventListener("click", () => {
-  if (!localAudio.src) return;
-  if (localAudio.paused) {
-    if (trackChoice !== "local") setTrackChoice("local");
-    localAudio.play().catch(() => {});
-  } else localAudio.pause();
-});
-localAudio.addEventListener("play", () => {
-  if (trackChoice !== "local") setTrackChoice("local");
-  applyAudioUI();
-});
-localAudio.addEventListener("pause", () => {
-  applyAudioUI();
-});
-localAudio.addEventListener("ended", () => applyAudioUI());
-localAudio.addEventListener("timeupdate", () => {
-  if (localAudio.duration) mp3Seek.value = String(Math.round((localAudio.currentTime / localAudio.duration) * 1000));
-});
-mp3Seek.addEventListener("input", () => {
-  if (localAudio.duration) localAudio.currentTime = (Number(mp3Seek.value) / 1000) * localAudio.duration;
-});
-
-/* ---------------- vigil pass ---------------- */
-function fmtDate(d = new Date()) {
-  const p = (n) => String(n).padStart(2, "0");
-  return d.getFullYear() + "." + p(d.getMonth() + 1) + "." + p(d.getDate()) + " · " + p(d.getHours()) + ":" + p(d.getMinutes());
-}
-let passUrl = "";
-async function openPass() {
-  if (state.lit.size < 1) return;
-  const number = state.number || Math.max(1, state.global || 1);
-  const { blob } = await renderVigilPass({
-    number,
-    date: fmtDate(),
-    period: state.period,
-    lit: [...state.lit],
-    relics: RELICS.map((r) => ({ ...r, short: relicText(lang, r.id).short })),
-    text: t(lang, "pass"),
-    lang,
-  });
-  if (passUrl) URL.revokeObjectURL(passUrl);
-  passUrl = URL.createObjectURL(blob);
-  passImg.src = passUrl;
-  passDownload.href = passUrl;
-  passDownload.download = "999-vigil-pass-" + String(number).padStart(6, "0") + ".png";
-  passModal.classList.remove("hidden");
-}
-function closePass() {
-  passModal.classList.add("hidden");
-}
-passBtn.addEventListener("click", openPass);
-$("#pass-close").addEventListener("click", closePass);
-
-document.querySelectorAll("[data-close]").forEach((el) => {
-  el.addEventListener("click", () => {
-    if (el.dataset.close === "film") closeFilm();
-    if (el.dataset.close === "pass") closePass();
-  });
-});
-window.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  closeFilm();
-  closePass();
-  closeRadio();
-  closeLangMenus();
-});
-
-
-/* ---------------- language ---------------- */
-const langRoots = [...document.querySelectorAll("[data-lang-root]")];
-
-function setText(sel, value) {
-  const el = document.querySelector(sel);
-  if (el) el.textContent = value;
-}
-function setAttr(sel, attr, value) {
-  const el = document.querySelector(sel);
-  if (el) el.setAttribute(attr, value);
-}
-
-function applyLanguage() {
+function applyLang() {
   document.documentElement.lang = lang;
-  document.title = t(lang, "docTitle");
-  setAttr("#tomb-art", "alt", t(lang, "tombAlt"));
-  setAttr("#projector", "aria-label", t(lang, "projector"));
-  setAttr("#projector", "title", t(lang, "filmPill"));
-  setAttr("#radio-prop", "aria-label", t(lang, "radioProp"));
-  setAttr("#radio-prop", "title", t(lang, "radioProp"));
-  setAttr(".topbar-actions", "aria-label", t(lang, "tools"));
-  setText("#film-pill .pill-label", t(lang, "filmPill"));
-  setAttr("#volume", "aria-label", t(lang, "volume"));
-  setText("#radio-btn .pill-label", t(lang, "radio"));
-  setAttr("#radio-pop", "aria-label", t(lang, "radioProp"));
-  setText("#radio-pop .eyebrow", t(lang, "radioEyebrow"));
-  setText("#radio-pop h2", t(lang, "radioTitle"));
-  setAttr("#radio-close", "aria-label", t(lang, "radioClose"));
-  setText(".radio-note", t(lang, "radioNote"));
-  setAttr(".track-list", "aria-label", t(lang, "radioProp"));
-  setText('.track[data-track="beat"] b', t(lang, "trackBeat"));
-  setText('.track[data-track="beat"] i', t(lang, "trackBeatSub"));
-  setText('.track[data-track="rain"] b', t(lang, "trackRain"));
-  setText('.track[data-track="rain"] i', t(lang, "trackRainSub"));
-  setText('.track[data-track="local"] b', t(lang, "trackLocal"));
-  setText('.track[data-track="local"] i', t(lang, "trackLocalSub"));
-  setText(".local-import", t(lang, "importMp3"));
-  setAttr("#mp3-seek", "aria-label", t(lang, "mp3Seek"));
-  if (!mp3FileName) setText("#mp3-name", t(lang, "mp3None"));
-  setText(".radio-ext-label", t(lang, "listenOn"));
-  setText(".ext-yt", t(lang, "youtubeMv"));
-  setText("#pass-btn span", t(lang, "passBtn"));
-
-  setText(".gate-kicker", t(lang, "gateKicker"));
-  setText(".gate-sub", t(lang, "gateSub"));
-  setText("#enter span", t(lang, "enterMain"));
-  setText("#enter small", lang === "en" ? "999 · Midnight Vigil" : t(lang, "enterSub"));
-  setText(".gate-note", t(lang, "gateNote"));
-
-  setAttr("#film-modal", "aria-label", t(lang, "filmModal"));
-  setText(".film-head .eyebrow", t(lang, "filmTitle"));
-  setAttr("#film-close", "aria-label", t(lang, "filmClose"));
-  setAttr("#film-video", "aria-label", t(lang, "filmVideo"));
-  setAttr("#pass-modal", "aria-label", t(lang, "passModal"));
-  setAttr("#pass-img", "alt", t(lang, "passAlt"));
-  setAttr("#pass-close", "aria-label", t(lang, "passClose"));
-  setText("#pass-download", t(lang, "passSave"));
-
-  langRoots.forEach((root) => {
-    const cur = LANGS.find((l) => l.code === lang) || LANGS[0];
-    const label = root.querySelector(".lang-current");
-    label.textContent = root.classList.contains("lang-gate") ? cur.label : cur.short;
-    root.querySelector(".lang-btn").setAttribute("aria-label", t(lang, "langLabel") + ": " + cur.label);
-    root.querySelectorAll("[role=option]").forEach((o) => {
-      o.setAttribute("aria-selected", String(o.dataset.lang === lang));
-    });
-    root.querySelector(".lang-menu").setAttribute("aria-label", t(lang, "langLabel"));
-  });
-
-  // dynamic bits
-  if (relicsEl.children.length) {
-    RELICS.forEach((r) => {
-      const b = relicsEl.querySelector('.relic[data-id="' + r.id + '"]');
-      const tx = relicText(lang, r.id);
-      b.setAttribute("aria-label", t(lang, "relicAria", { name: tx.name, album: r.album, ritual: tx.ritual }));
-      b.querySelector(".relic-tag b").textContent = tx.name;
-      b.querySelector(".relic-tag i").textContent = tx.ritual;
-    });
-    syncLitUI();
-  }
-  if (relicsEl.children.length) applyPeriod();
-  applyAudioUI();
-  if (globalLoaded) renderGlobal();
-  else globalCount.textContent = t(lang, "globalWait");
-  if (!passModal.classList.contains("hidden")) openPass();
-}
-
-function closeLangMenus(except) {
-  langRoots.forEach((root) => {
-    if (root === except) return;
-    root.querySelector(".lang-menu").classList.add("hidden");
-    root.querySelector(".lang-btn").setAttribute("aria-expanded", "false");
-  });
-}
-
-function initLanguageUI() {
-  langRoots.forEach((root) => {
-    const menu = root.querySelector(".lang-menu");
-    const btn = root.querySelector(".lang-btn");
+  document.title = T("docTitle");
+  $$("[data-lang-root]").forEach((root) => {
+    const current = $(".lang-current", root);
+    const menu = $(".lang-menu", root);
+    const meta = LANGS.find((l) => l.code === lang);
+    current.textContent = root.closest(".topbar, .puzzle-top, .finale-ui") ? meta.short : meta.label;
     menu.innerHTML = "";
     LANGS.forEach((l) => {
       const li = document.createElement("li");
-      li.setAttribute("role", "option");
-      li.dataset.lang = l.code;
-      li.tabIndex = -1;
-      li.lang = l.code;
-      li.innerHTML = '<span class="lang-name"></span><span class="lang-check" aria-hidden="true">✓</span>';
-      li.querySelector(".lang-name").textContent = l.label;
-      li.addEventListener("click", () => {
-        if (l.code !== lang) {
-          lang = l.code;
-          saveLang(lang);
-          applyLanguage();
-        }
-        closeLangMenus();
-        btn.focus();
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = l.label;
+      btn.setAttribute("aria-selected", l.code === lang ? "true" : "false");
+      btn.addEventListener("click", () => {
+        lang = l.code;
+        saveLang(lang);
+        applyLang();
+        refreshCopy();
+        menu.classList.add("hidden");
       });
+      li.appendChild(btn);
       menu.appendChild(li);
     });
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = menu.classList.contains("hidden");
-      closeLangMenus(root);
-      menu.classList.toggle("hidden", !open);
-      btn.setAttribute("aria-expanded", String(open));
-      if (open) {
-        const sel = menu.querySelector('[aria-selected="true"]') || menu.firstElementChild;
-        if (sel) sel.focus();
-      }
-    });
-    menu.addEventListener("keydown", (e) => {
-      const items = [...menu.querySelectorAll("[role=option]")];
-      const i = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
-        const n = e.key === "ArrowDown" ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-        items[n].focus();
-      } else if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        if (i >= 0) items[i].click();
-      } else if (e.key === "Escape") {
-        closeLangMenus();
-        btn.focus();
-      }
-    });
   });
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest("[data-lang-root]")) closeLangMenus();
+  refreshCopy();
+}
+
+function refreshCopy() {
+  $("#enter").textContent = T("enter");
+  $(".gate-kicker").textContent = T("gateKicker");
+  $(".gate-sub").textContent = T("gateSub");
+  $(".gate-note").textContent = T("gateNote");
+  $("#skip").textContent = T("skip");
+  $("#audio-toggle").setAttribute("aria-label", state.muted ? T("unmute") : T("mute"));
+  $("#audio-toggle").textContent = state.muted ? "🔇" : "🔊";
+  $("#volume").setAttribute("aria-label", T("volume"));
+  $("#puzzle-back").textContent = T("puzzleBack");
+  $("#hint-btn").textContent = T("hintBtn");
+  $("#pass-close").setAttribute("aria-label", T("passClose"));
+  $("#pass-download").textContent = T("passSave");
+  $("#pass-img").alt = T("passAlt");
+  $("#finale-back").textContent = T("finaleBack");
+  $("#rank-title").textContent = T("ranking");
+  tombArt.alt = T("tombAlt");
+  $("#mic-hit").setAttribute("aria-label", T("micAria"));
+  $("#mail-hit").setAttribute("aria-label", T("mailboxAria"));
+  $("#letter-kicker").textContent = T("letterKicker");
+  $("#letter-body").textContent = T("letterBody");
+  $("#seal-hint").textContent = state.sealFlipped ? T("sealFlipped") : T("sealHint");
+  $("#seal-btn").textContent = T("sealBtn");
+  $("#tomb-hit").setAttribute("aria-label", allDone() ? T("hintTombGo") : T("tombAria"));
+  tributeVideo.setAttribute("aria-label", T("tributeAria"));
+  updateHint();
+  updateNowPlaying();
+  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
+}
+
+function updateHint() {
+  if (state.passIssued) hint.textContent = T("passFromMail");
+  else if (state.lanternsGathered) hint.textContent = T("hintLanterns");
+  else if (allDone()) hint.textContent = T("hintComplete");
+  else hint.textContent = T("hintShard");
+}
+
+function updateNowPlaying() {
+  const album = ALBUMS.find((a) => a.id === (audio.current || state.unlocked));
+  if (!album) {
+    nowPlaying.classList.add("hidden");
+    return;
+  }
+  nowPlaying.classList.remove("hidden");
+  nowPlaying.textContent = T("nowPlaying", { song: album.song, album: album.album }) + " — " + T("signature", { album: album.album });
+}
+
+function layoutScene() {
+  const portrait = window.innerHeight > window.innerWidth;
+  sceneKey = portrait ? "port" : "land";
+  const sc = SCENES[sceneKey];
+  tombArt.src = sc.src;
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  let scale = Math.max(viewW / sc.w, viewH / sc.h);
+  if (portrait) {
+    // Same wide tomb as desktop. Fit the inscription, mic, and ground shards in the tall screen.
+    const left = Math.min(sc.mic.x, sc.tomb.x, sc.mail.x) - 0.04;
+    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w, sc.mail.x + sc.mail.w) + 0.05;
+    const span = right - left;
+    scale = (viewW * 0.92) / (sc.w * span);
+  }
+  const dw = sc.w * scale;
+  const dh = sc.h * scale;
+  let ox = (viewW - dw) / 2;
+  let oy = (viewH - dh) / 2;
+  if (portrait) {
+    const left = Math.min(sc.mic.x, sc.tomb.x, sc.mail.x) - 0.04;
+    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w, sc.mail.x + sc.mail.w) + 0.05;
+    ox = viewW * 0.5 - dw * ((left + right) / 2);
+    if (dw > viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
+    else ox = (viewW - dw) / 2;
+    oy = dh >= viewH ? (viewH - dh) * 0.28 : Math.max(viewH * 0.08, (viewH - dh) * 0.34);
+  }
+  stage.style.left = ox + "px";
+  stage.style.top = oy + "px";
+  stage.style.width = dw + "px";
+  stage.style.height = dh + "px";
+  const back = $("#scene-back");
+  if (back) {
+    back.src = sc.src;
+    back.classList.toggle("show", portrait);
+  }
+
+  const place = (el, box) => {
+    el.style.left = box.x * 100 + "%";
+    el.style.top = box.y * 100 + "%";
+    el.style.width = box.w * 100 + "%";
+    el.style.height = box.h * 100 + "%";
+  };
+  place($("#tomb-hit"), sc.tomb);
+  place($("#mic-hit"), sc.mic);
+  place($("#mail-hit"), sc.mail);
+  $("#mic-img").src = BASE + "assets/mic-stand.webp";
+  $("#mail-img").src = BASE + "assets/mailbox.webp";
+  stage.style.setProperty("--tomb-x", (sc.tomb.x + sc.tomb.w / 2) * 100 + "%");
+  stage.style.setProperty("--tomb-y", (sc.tomb.y + sc.tomb.h / 2) * 100 + "%");
+
+  const shards = $("#shards");
+  shards.innerHTML = "";
+  sc.shards.forEach((sh) => {
+    const el = document.createElement(sh.interactive ? "button" : "div");
+    el.className = "shard" + (sh.interactive ? " interactive" : "");
+    if (sh.interactive) {
+      el.type = "button";
+      el.setAttribute("aria-label", T("shardAria"));
+      el.addEventListener("click", openPuzzle);
+    }
+    el.style.left = sh.x * 100 + "%";
+    el.style.top = sh.y * 100 + "%";
+    el.style.width = sh.w * 100 + "%";
+    el.style.transform = `rotate(${sh.r}deg)`;
+    const img = document.createElement("img");
+    img.src = BASE + sh.src;
+    img.alt = "";
+    img.draggable = false;
+    el.appendChild(img);
+    shards.appendChild(el);
+  });
+  tomb.classList.toggle("complete", allDone());
+}
+
+function bindHover(el) {
+  el.addEventListener("pointerenter", () => el.classList.add("near"));
+  el.addEventListener("pointerleave", () => el.classList.remove("near"));
+}
+
+function wait(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function finishIntro() {
+  window.clearTimeout(leaveTimer);
+  introLeaving = false;
+  $("#skip").classList.remove("hidden");
+  introVideo.pause();
+  intro.classList.add("hidden");
+  intro.classList.remove("leaving", "bridging");
+  introVideo.style.opacity = "";
+  intro.setAttribute("aria-hidden", "true");
+  $("#bridge").classList.add("hidden");
+  $$(".bridge-glyph").forEach((el) => el.remove());
+  introVideo.style.transition = "";
+}
+
+function videoContentRect(video) {
+  const r = video.getBoundingClientRect();
+  const vw = video.videoWidth || 1280;
+  const vh = video.videoHeight || 720;
+  const scale = Math.min(r.width / vw, r.height / vh);
+  const dw = vw * scale;
+  const dh = vh * scale;
+  return { left: r.left + (r.width - dw) / 2, top: r.top + (r.height - dh) / 2, width: dw, height: dh, scale };
+}
+
+function extractCup999() {
+  const w = introVideo.videoWidth || 1280;
+  const h = introVideo.videoHeight || 720;
+  const src = document.createElement("canvas");
+  src.width = w;
+  src.height = h;
+  const sctx = src.getContext("2d");
+  try { sctx.drawImage(introVideo, 0, 0, w, h); } catch { return null; }
+  const img = sctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let minX = w, minY = h, maxX = 0, maxY = 0, found = false;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const whiteness = Math.min(d[i], d[i + 1], d[i + 2]);
+      const alpha = whiteness >= 232 ? 1 : whiteness <= 206 ? 0 : (whiteness - 206) / 26;
+      d[i] = 255;
+      d[i + 1] = 255;
+      d[i + 2] = 255;
+      d[i + 3] = Math.round(alpha * 255);
+      if (alpha > 0.2) {
+        found = true;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (!found) return null;
+  sctx.putImageData(img, 0, 0);
+  const pad = 4;
+  const x = Math.max(0, minX - pad);
+  const y = Math.max(0, minY - pad);
+  const bw = Math.min(w - x, maxX - minX + 1 + pad * 2);
+  const bh = Math.min(h - y, maxY - minY + 1 + pad * 2);
+  const crop = document.createElement("canvas");
+  crop.width = bw;
+  crop.height = bh;
+  crop.getContext("2d").drawImage(src, x, y, bw, bh, 0, 0, bw, bh);
+  return {
+    canvas: crop,
+    box: { x, y, w: bw, h: bh },
+    frame: { w, h },
+  };
+}
+
+function stoneCoverCanvas() {
+  const art = tombArt;
+  const nw = art.naturalWidth || 1280;
+  const nh = art.naturalHeight || 720;
+  const rx = 688;
+  const ry = 244;
+  const rw = 156;
+  const rh = 64;
+  const src = document.createElement("canvas");
+  src.width = nw;
+  src.height = nh;
+  const sctx = src.getContext("2d");
+  try { sctx.drawImage(art, 0, 0, nw, nh); } catch { return null; }
+  const img = sctx.getImageData(rx, ry, rw, rh);
+  const d = img.data;
+  const original = new Uint8ClampedArray(d);
+  const glyph = new Uint8Array(rw * rh);
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const i = (y * rw + x) * 4;
+      const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      if (lum > 64) glyph[y * rw + x] = 1;
+    }
+  }
+  const dilated = new Uint8Array(glyph);
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      if (!glyph[y * rw + x]) continue;
+      for (let oy = -4; oy <= 4; oy++) {
+        for (let ox = -4; ox <= 4; ox++) {
+          const xx = x + ox;
+          const yy = y + oy;
+          if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue;
+          if (ox * ox + oy * oy <= 18) dilated[yy * rw + xx] = 1;
+        }
+      }
+    }
+  }
+  const nearestStone = (x, y) => {
+    for (let r = 1; r < 48; r++) {
+      for (let oy = -r; oy <= r; oy++) {
+        for (let ox = -r; ox <= r; ox++) {
+          if (Math.abs(ox) !== r && Math.abs(oy) !== r) continue;
+          const xx = x + ox;
+          const yy = y + oy;
+          if (xx < 0 || yy < 0 || xx >= rw || yy >= rh) continue;
+          if (!dilated[yy * rw + xx]) return (yy * rw + xx) * 4;
+        }
+      }
+    }
+    return -1;
+  };
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      if (!dilated[y * rw + x]) continue;
+      const i = (y * rw + x) * 4;
+      const j = nearestStone(x, y);
+      if (j < 0) continue;
+      d[i] = original[j];
+      d[i + 1] = original[j + 1];
+      d[i + 2] = original[j + 2];
+    }
+  }
+  sctx.putImageData(img, rx, ry);
+  const crop = document.createElement("canvas");
+  crop.width = rw;
+  crop.height = rh;
+  crop.getContext("2d").drawImage(src, rx, ry, rw, rh, 0, 0, rw, rh);
+  const fade = crop.getContext("2d");
+  const mask = fade.getImageData(0, 0, rw, rh);
+  const md = mask.data;
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const edge = Math.min(x, y, rw - 1 - x, rh - 1 - y);
+      const a = edge >= 10 ? 255 : Math.round((edge / 10) * 255);
+      md[(y * rw + x) * 4 + 3] = a;
+    }
+  }
+  fade.putImageData(mask, 0, 0);
+  return { canvas: crop, box: imageBoxToScreen(rx, ry, rw, rh) };
+}
+
+function extractTomb999() {
+  const art = tombArt;
+  const nw = art.naturalWidth || 1280;
+  const nh = art.naturalHeight || 720;
+  const src = document.createElement("canvas");
+  src.width = nw;
+  src.height = nh;
+  const sctx = src.getContext("2d");
+  try { sctx.drawImage(art, 0, 0, nw, nh); } catch { return null; }
+  const rx = 692;
+  const ry = 246;
+  const rw = 150;
+  const rh = 58;
+  const img = sctx.getImageData(rx, ry, rw, rh);
+  const d = img.data;
+  let minX = rw, minY = rh, maxX = 0, maxY = 0, found = false;
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const i = (y * rw + x) * 4;
+      const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      const alpha = lum >= 168 ? 1 : lum <= 128 ? 0 : (lum - 128) / 40;
+      d[i + 3] = Math.round(alpha * 255);
+      if (alpha > 0.18) {
+        found = true;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (!found) return null;
+  sctx.putImageData(img, rx, ry);
+  const pad = 3;
+  const x = Math.max(0, minX - pad);
+  const y = Math.max(0, minY - pad);
+  const bw = Math.min(rw - x, maxX - minX + 1 + pad * 2);
+  const bh = Math.min(rh - y, maxY - minY + 1 + pad * 2);
+  const crop = document.createElement("canvas");
+  crop.width = bw;
+  crop.height = bh;
+  crop.getContext("2d").drawImage(src, rx + x, ry + y, bw, bh, 0, 0, bw, bh);
+  return { canvas: crop, box: { x: rx + x, y: ry + y, w: bw, h: bh } };
+}
+
+function placeGlyph(el, box) {
+  el.style.left = box.left + "px";
+  el.style.top = box.top + "px";
+  el.style.width = box.width + "px";
+  el.style.height = box.height + "px";
+}
+
+function fitGlyph(el, box, natW, natH) {
+  const scale = Math.min(box.width / Math.max(1, natW), box.height / Math.max(1, natH));
+  const width = natW * scale;
+  const height = natH * scale;
+  placeGlyph(el, {
+    left: box.left + (box.width - width) / 2,
+    top: box.top + (box.height - height) / 2,
+    width,
+    height,
   });
 }
 
-/* ---------------- entry ---------------- */
-$("#enter").addEventListener("click", () => {
-  if (state.entered) return;
-  state.entered = true;
-  sound.setVolume(state.volume);
-  sound.setMuted(state.muted);
-  if (trackChoice === "local" && !localHasFile()) trackChoice = "beat";
-  sound.setTrack(trackChoice === "rain" ? "rain" : "beat");
-  if (trackChoice === "local") {
-    beatPlaying = false;
-    sound.setPlaying(false);
+function imageBoxToScreen(x, y, w, h) {
+  const stageBox = stage.getBoundingClientRect();
+  const nw = tombArt.naturalWidth || 1280;
+  const nh = tombArt.naturalHeight || 720;
+  return {
+    left: stageBox.left + (x / nw) * stageBox.width,
+    top: stageBox.top + (y / nh) * stageBox.height,
+    width: (w / nw) * stageBox.width,
+    height: (h / nh) * stageBox.height,
+  };
+}
+
+function tomb999ScreenBox() {
+  return imageBoxToScreen(696, 246, 112, 52);
+}
+
+function waitIntroReady() {
+  if (introVideo.readyState >= 2 && Number.isFinite(introVideo.duration) && introVideo.duration > 0) {
+    return Promise.resolve();
   }
-  sound.start();
-  applyAudioUI();
-  gate.classList.add("leaving");
-  tomb.classList.add("entered");
-  window.setTimeout(() => gate.classList.add("hidden"), 1300);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      introVideo.removeEventListener("loadedmetadata", finish);
+      introVideo.removeEventListener("loadeddata", finish);
+      introVideo.removeEventListener("canplay", finish);
+      resolve();
+    };
+    introVideo.addEventListener("loadedmetadata", finish);
+    introVideo.addEventListener("loadeddata", finish);
+    introVideo.addEventListener("canplay", finish);
+    window.setTimeout(finish, 2200);
+  });
+}
+
+function cupFrameWithout999(video) {
+  const w = video.videoWidth || 1280;
+  const h = video.videoHeight || 720;
+  const hold = document.createElement("canvas");
+  hold.width = w;
+  hold.height = h;
+  const ctx = hold.getContext("2d");
+  ctx.drawImage(video, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let r = 0, g = 0, b = 0, n = 0;
+  const mask = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const whiteness = Math.min(d[i], d[i + 1], d[i + 2]);
+      if (whiteness > 118) mask[y * w + x] = 1;
+      else if (d[i] > 110 && d[i + 1] < 90 && d[i + 2] < 90 && d[i] > d[i + 1] + 40) {
+        r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+      }
+    }
+  }
+  const rr = n ? r / n : 176;
+  const rg = n ? g / n : 42;
+  const rb = n ? b / n : 38;
+  const dilated = new Uint8Array(mask);
+  const radius = 7;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!mask[y * w + x]) continue;
+      for (let oy = -radius; oy <= radius; oy++) {
+        const yy = y + oy;
+        if (yy < 0 || yy >= h) continue;
+        for (let ox = -radius; ox <= radius; ox++) {
+          const xx = x + ox;
+          if (xx < 0 || xx >= w) continue;
+          if (ox * ox + oy * oy <= radius * radius) dilated[yy * w + xx] = 1;
+        }
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!dilated[y * w + x]) continue;
+      const i = (y * w + x) * 4;
+      d[i] = rr;
+      d[i + 1] = rg;
+      d[i + 2] = rb;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return hold;
+}
+
+function seekIntroEnd() {
+  return new Promise((resolve) => {
+    const d = introVideo.duration;
+    if (!Number.isFinite(d) || d <= 0) { resolve(); return; }
+    const target = Math.max(0, d - 0.04);
+    if (introVideo.readyState >= 2 && Math.abs(introVideo.currentTime - target) < 0.08) {
+      resolve();
+      return;
+    }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      introVideo.removeEventListener("seeked", finish);
+      resolve();
+    };
+    introVideo.addEventListener("seeked", finish);
+    try { introVideo.currentTime = target; } catch { finish(); }
+    window.setTimeout(finish, 900);
+  });
+}
+
+function waitForImage(img) {
+  if (img.complete && img.naturalWidth) return Promise.resolve();
+  return new Promise((resolve) => {
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+  });
+}
+
+async function bridgeIntroToTomb() {
+  introVideo.pause();
+  showTomb();
+  tomb.classList.add("arriving");
+  intro.classList.add("bridging");
+  await waitForImage(tombArt);
+  const cup = extractCup999();
+  const carved = extractTomb999();
+  const videoBox = videoContentRect(introVideo);
+  const frameEl = document.createElement("img");
+  frameEl.className = "bridge-glyph bridge-frame";
+  frameEl.alt = "";
+  const cupEl = document.createElement("img");
+  cupEl.className = "bridge-glyph bridge-letter";
+  cupEl.alt = "";
+  const carvedEl = document.createElement("img");
+  carvedEl.className = "bridge-glyph bridge-letter";
+  carvedEl.alt = "";
+  carvedEl.style.opacity = "0";
+  const coverEl = document.createElement("img");
+  coverEl.className = "bridge-glyph bridge-cover";
+  coverEl.alt = "";
+  const startFrame = {
+    left: videoBox.left,
+    top: videoBox.top,
+    width: videoBox.width,
+    height: videoBox.height,
+  };
+  const glyphStart = cup ? {
+    left: videoBox.left + cup.box.x * videoBox.scale,
+    top: videoBox.top + cup.box.y * videoBox.scale,
+    width: cup.box.w * videoBox.scale,
+    height: cup.box.h * videoBox.scale,
+  } : startFrame;
+  const cover = stoneCoverCanvas();
+  const end = carved ? imageBoxToScreen(carved.box.x, carved.box.y, carved.box.w, carved.box.h) : tomb999ScreenBox();
+  if (cup && cover) {
+    const hold = cupFrameWithout999(introVideo);
+    frameEl.src = hold.toDataURL("image/jpeg", 0.94);
+    cupEl.src = cup.canvas.toDataURL("image/png");
+    carvedEl.src = (carved ? carved.canvas : cup.canvas).toDataURL("image/png");
+    coverEl.src = cover.canvas.toDataURL("image/png");
+    placeGlyph(frameEl, startFrame);
+    fitGlyph(cupEl, glyphStart, cup.box.w, cup.box.h);
+    fitGlyph(carvedEl, glyphStart, carved ? carved.box.w : cup.box.w, carved ? carved.box.h : cup.box.h);
+    placeGlyph(coverEl, cover.box);
+    cupEl.style.transformOrigin = "center center";
+    carvedEl.style.transformOrigin = "center center";
+    document.body.appendChild(frameEl);
+    document.body.appendChild(coverEl);
+    document.body.appendChild(cupEl);
+    document.body.appendChild(carvedEl);
+    await Promise.all([waitForImage(frameEl), waitForImage(cupEl), waitForImage(carvedEl), waitForImage(coverEl)]);
+    introVideo.style.transition = "none";
+    introVideo.style.opacity = "0";
+  }
+  audio.startAmbience();
+  audio.fadeAmbience(1, 2600);
+  fadeMedia(introVideo, 0, 2200);
+  await wait(180);
+  frameEl.style.transition = "opacity 1500ms ease";
+  frameEl.style.opacity = "0";
+  const t0 = performance.now();
+  const dur = 2100;
+  await new Promise((resolve) => {
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const e = p * p * (3 - 2 * p);
+      if (cup && cover) {
+        const box = {
+          left: glyphStart.left + (end.left - glyphStart.left) * e,
+          top: glyphStart.top + (end.top - glyphStart.top) * e,
+          width: glyphStart.width + (end.width - glyphStart.width) * e,
+          height: glyphStart.height + (end.height - glyphStart.height) * e,
+        };
+        fitGlyph(cupEl, box, cup.box.w, cup.box.h);
+        fitGlyph(carvedEl, box, carved ? carved.box.w : cup.box.w, carved ? carved.box.h : cup.box.h);
+        const lean = -12 * Math.min(1, p / 0.7);
+        const morph = Math.max(0, Math.min(1, (p - 0.28) / 0.62));
+        cupEl.style.transform = "skewX(" + lean + "deg)";
+        carvedEl.style.transform = "skewX(" + (lean * (1 - morph)) + "deg)";
+        cupEl.style.opacity = String(1 - morph);
+        carvedEl.style.opacity = String(morph);
+        coverEl.style.opacity = "1";
+      }
+      if (p < 1) window.setTimeout(() => tick(performance.now()), 33);
+      else resolve();
+    };
+    tick(performance.now());
+  });
+  frameEl.remove();
+  if (cup && cover) {
+    cupEl.style.opacity = "0";
+    carvedEl.style.transform = "";
+    placeGlyph(carvedEl, end);
+    carvedEl.style.transition = "opacity 420ms ease";
+    carvedEl.style.opacity = "0";
+    coverEl.style.transition = "opacity 420ms ease";
+    coverEl.style.opacity = "0";
+    await wait(440);
+    coverEl.remove();
+    cupEl.remove();
+    carvedEl.remove();
+  }
+  tomb.classList.remove("arriving");
+  finishIntro();
+  if (allDone()) maybeGatherLanterns();
+}
+
+async function leaveIntro() {
+  if (introLeaving || intro.classList.contains("hidden")) return;
+  introLeaving = true;
+  $("#skip").classList.add("hidden");
+  introVideo.pause();
+  await waitIntroReady();
+  await seekIntroEnd();
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  await wait(1000);
+  await bridgeIntroToTomb();
+}
+
+function playIntro() {
+  gate.classList.add("hidden");
+  tomb.classList.add("hidden");
+  intro.classList.remove("hidden", "leaving", "bridging");
+  intro.setAttribute("aria-hidden", "false");
+  introVideo.style.opacity = "1";
+  introVideo.src = BASE + "assets/intro-anime.mp4";
+  introVideo.currentTime = 0;
+  introVideo.play().catch(() => {
+    window.setTimeout(() => { if (introVideo.paused && !introLeaving) leaveIntro(); }, 1800);
+  });
+}
+
+function showTomb() {
+  puzzleEl.classList.add("hidden");
+  puzzleEl.classList.remove("open");
+  tribute.classList.add("hidden");
+  tribute.classList.remove("open");
+  finale.classList.add("hidden");
+  finale.classList.remove("open");
+  tomb.classList.remove("hidden", "rising");
+  $("#scene-veil").classList.remove("show");
+  stage.style.transform = "";
+  stage.classList.remove("camera");
+  layoutScene();
+  restoreLanterns();
   updateHint();
+  updateNowPlaying();
+  audio.startAmbience();
+  audio.fadeAmbience(1, 800);
+  if (state.unlocked) audio.playAlbum(state.unlocked);
+  if (allDone() && intro.classList.contains("hidden")) maybeGatherLanterns();
+}
+
+function shardScreenOrigin() {
+  const shard = $(".shard.interactive");
+  const stageBox = stage.getBoundingClientRect();
+  if (!shard) return { x: 50, y: 84 };
+  const r = shard.getBoundingClientRect();
+  return {
+    x: ((r.left + r.width / 2 - stageBox.left) / stageBox.width) * 100,
+    y: ((r.top + r.height / 2 - stageBox.top) / stageBox.height) * 100,
+  };
+}
+
+function albumPlate() {
+  let plate = $("#album-rise");
+  if (!plate) {
+    plate = document.createElement("img");
+    plate.id = "album-rise";
+    plate.className = "album-rise hidden";
+    plate.alt = "";
+    document.body.appendChild(plate);
+  }
+  return plate;
+}
+
+function placePlate(plate, box) {
+  plate.style.left = box.left + "px";
+  plate.style.top = box.top + "px";
+  plate.style.width = box.width + "px";
+  plate.style.height = box.height + "px";
+}
+
+function shardScreenBox() {
+  const shard = $(".shard.interactive");
+  if (!shard) return { left: window.innerWidth * 0.42, top: window.innerHeight * 0.72, width: 120, height: 80 };
+  const r = shard.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: r.width, height: r.height };
+}
+
+function albumOpenBox() {
+  const w = Math.min(460, window.innerWidth * 0.46);
+  const h = w * 0.8;
+  return { left: (window.innerWidth - w) / 2, top: (window.innerHeight - h) / 2, width: w, height: h };
+}
+
+function cameraIntoShard() {
+  const shard = $(".shard.interactive");
+  const stageBox = stage.getBoundingClientRect();
+  if (!shard) {
+    stage.classList.add("camera");
+    stage.style.transformOrigin = "50% 84%";
+    stage.style.transform = "scale(3.2)";
+    return;
+  }
+  const r = shard.getBoundingClientRect();
+  const originX = ((r.left + r.width / 2 - stageBox.left) / stageBox.width) * 100;
+  const originY = ((r.top + r.height / 2 - stageBox.top) / stageBox.height) * 100;
+  const scale = window.innerWidth < 760 ? 2.7 : 3.5;
+  const dx = window.innerWidth / 2 - (r.left + r.width / 2);
+  const dy = window.innerHeight / 2 - (r.top + r.height / 2);
+  stage.classList.add("camera");
+  stage.style.transformOrigin = originX + "% " + originY + "%";
+  stage.style.transform = "translate(" + dx + "px, " + dy + "px) scale(" + scale + ")";
+}
+
+async function openPuzzle() {
+  if (puzzleBusy) return;
+  puzzleBusy = true;
+  cameraIntoShard();
+  await wait(1100);
+  const plate = albumPlate();
+  const album = ALBUMS[state.album] || ALBUMS[0];
+  plate.src = BASE + album.cover;
+  plate.classList.remove("hidden");
+  plate.style.transition = "none";
+  plate.style.opacity = "1";
+  placePlate(plate, shardScreenBox());
+  await wait(33);
+  plate.style.transition = "left 900ms ease, top 900ms ease, width 900ms ease, height 900ms ease";
+  placePlate(plate, albumOpenBox());
+  await wait(920);
+  puzzleEl.classList.remove("hidden");
+  puzzle.render();
+  plate.style.transition = "opacity 520ms ease";
+  plate.style.opacity = "0";
+  requestAnimationFrame(() => puzzleEl.classList.add("open"));
+  await wait(540);
+  plate.classList.add("hidden");
+  puzzleBusy = false;
+}
+
+async function closePuzzle() {
+  if (puzzleBusy) return;
+  puzzleBusy = true;
+  const plate = albumPlate();
+  const album = ALBUMS[state.album] || ALBUMS[0];
+  plate.src = BASE + album.cover;
+  plate.classList.remove("hidden");
+  plate.style.transition = "none";
+  plate.style.opacity = "1";
+  placePlate(plate, albumOpenBox());
+  puzzleEl.classList.remove("open");
+  await wait(700);
+  puzzleEl.classList.add("hidden");
+  plate.style.transition = "left 700ms ease, top 700ms ease, width 700ms ease, height 700ms ease";
+  placePlate(plate, shardScreenBox());
+  await wait(720);
+  plate.style.transition = "opacity 240ms ease";
+  plate.style.opacity = "0";
+  await wait(240);
+  plate.classList.add("hidden");
+  stage.style.transform = "";
+  await wait(1100);
+  stage.classList.remove("camera");
+  puzzleBusy = false;
+  updateHint();
+  if (allDone()) maybeGatherLanterns();
+}
+
+async function playTribute() {
+  audio.duck();
+  audio.fadeAmbience(0.15, 700);
+  $("#scene-veil").classList.add("show");
+  await wait(700);
+  tribute.classList.remove("hidden");
+  tribute.setAttribute("aria-hidden", "false");
+  if (!tributeVideo.src) tributeVideo.src = BASE + "assets/official-tribute.mp4";
+  tributeVideo.currentTime = 0;
+  requestAnimationFrame(() => tribute.classList.add("open"));
+  try { await tributeVideo.play(); } catch { endTribute(); }
+}
+
+async function endTribute() {
+  tributeVideo.pause();
+  tribute.classList.remove("open");
+  await wait(900);
+  tribute.classList.add("hidden");
+  tribute.setAttribute("aria-hidden", "true");
+  $("#scene-veil").classList.remove("show");
+  audio.unduck();
+  audio.fadeAmbience(1, 800);
+}
+
+const LANTERN_SPOTS = [
+  [0.80, 0.40], [0.86, 0.32], [0.74, 0.34], [0.91, 0.42],
+  [0.77, 0.46], [0.84, 0.24], [0.93, 0.30], [0.70, 0.28],
+  [0.88, 0.20], [0.72, 0.40], [0.95, 0.38], [0.82, 0.48],
+];
+
+function spawnLantern(x, y, lit = true) {
+  const el = document.createElement("div");
+  el.className = "sky-lantern" + (lit ? " lit" : "");
+  el.style.left = x * 100 + "%";
+  el.style.top = y * 100 + "%";
+  el.innerHTML = "<i></i>";
+  $("#lanterns").appendChild(el);
+  return el;
+}
+
+function restoreLanterns() {
+  const root = $("#lanterns");
+  root.innerHTML = "";
+  if (state.sealFlipped) spawnLantern(0.845, 0.36, true);
+  if (state.lanternsGathered) LANTERN_SPOTS.forEach(([x, y]) => spawnLantern(x, y, true));
+}
+
+async function maybeGatherLanterns() {
+  if (!allDone() || state.lanternsGathered || gathering) return;
+  if (tomb.classList.contains("hidden") || !puzzleEl.classList.contains("hidden")) return;
+  gathering = true;
+  tomb.classList.add("complete");
+  updateHint();
+  await wait(700);
+  for (const [x, y] of LANTERN_SPOTS) {
+    const el = spawnLantern(x, y, false);
+    await wait(33);
+    el.classList.add("lit");
+    await wait(380);
+  }
+  state.lanternsGathered = true;
+  save();
+  gathering = false;
+  updateHint();
+  await wait(1600);
+  if (!state.passIssued && !finaleStarted) {
+    state.passIssued = true;
+    save();
+    await openPass();
+    updateHint();
+  }
+}
+
+function letterFromMailbox() {
+  const card = $("#letter-card");
+  const mail = $("#mail-hit").getBoundingClientRect();
+  card.classList.remove("rising");
+  card.style.transition = "none";
+  card.style.opacity = "0.15";
+  card.style.transform = "translate(" + ((mail.left + mail.width / 2) - window.innerWidth / 2) + "px, " + ((mail.top + mail.height / 2) - window.innerHeight / 2) + "px) scale(0.16)";
+  requestAnimationFrame(() => {
+    card.style.transition = "transform 720ms ease, opacity 720ms ease";
+    card.style.opacity = "1";
+    card.style.transform = "";
+  });
+}
+
+function openLetter() {
+  if (state.sealFlipped && state.passIssued) {
+    openPass();
+    return;
+  }
+  const layer = $("#letter-layer");
+  const card = $("#letter-card");
+  card.classList.remove("rising");
+  $("#letter-kicker").textContent = T("letterKicker");
+  $("#letter-body").textContent = T("letterBody");
+  $("#seal-hint").textContent = state.sealFlipped ? T("sealFlipped") : T("sealHint");
+  $("#seal-btn").textContent = T("sealBtn");
+  const seal = $("#seal");
+  const num = $("#seal-num");
+  if (state.sealFlipped) {
+    seal.classList.add("done");
+    seal.style.transform = "rotate(180deg)";
+    num.style.transform = "rotate(-180deg)";
+    num.textContent = "999";
+    $("#seal-btn").classList.add("hidden");
+  } else {
+    seal.classList.remove("done");
+    seal.style.transform = "";
+    num.style.transform = "";
+    num.textContent = "666";
+    $("#seal-btn").classList.remove("hidden");
+    bindSeal();
+  }
+  layer.classList.remove("hidden");
+  layer.setAttribute("aria-hidden", "false");
+  requestAnimationFrame(() => {
+    layer.classList.add("open");
+    letterFromMailbox();
+  });
+}
+
+function closeLetter() {
+  const layer = $("#letter-layer");
+  const card = $("#letter-card");
+  layer.classList.remove("open");
+  window.setTimeout(() => {
+    layer.classList.add("hidden");
+    layer.setAttribute("aria-hidden", "true");
+    card.classList.remove("rising");
+    card.style.transform = "";
+    card.style.opacity = "";
+  }, 500);
+}
+
+async function flipSeal() {
+  if (state.sealFlipped) return;
+  state.sealFlipped = true;
+  save();
+  const seal = $("#seal");
+  seal.classList.add("done");
+  seal.style.transform = "rotate(180deg)";
+  $("#seal-num").style.transform = "rotate(-180deg)";
+  $("#seal-num").textContent = "999";
+  $("#seal-btn").classList.add("hidden");
+  $("#seal-hint").textContent = T("sealFlipped");
+  await wait(700);
+  const card = $("#letter-card");
+  const stageBox = stage.getBoundingClientRect();
+  const targetX = stageBox.left + stageBox.width * 0.845;
+  const targetY = stageBox.top + stageBox.height * 0.36;
+  const cardBox = card.getBoundingClientRect();
+  const dx = targetX - (cardBox.left + cardBox.width / 2);
+  const dy = targetY - (cardBox.top + cardBox.height / 2);
+  card.style.transition = "transform 900ms ease, opacity 900ms ease";
+  card.style.transform = "translate(" + dx + "px, " + dy + "px) scale(0.12)";
+  card.style.opacity = "0";
+  await wait(920);
+  closeLetter();
+  spawnLantern(0.845, 0.36, true);
+}
+
+function bindSeal() {
+  if (sealBound) return;
+  sealBound = true;
+  const seal = $("#seal");
+  const num = $("#seal-num");
+  let rot = 0;
+  let drag = null;
+  const apply = () => {
+    const r = Math.max(0, Math.min(180, rot));
+    seal.style.transform = "rotate(" + r + "deg)";
+    num.style.transform = "rotate(" + -r + "deg)";
+  };
+  const finish = () => {
+    if (rot >= 150) { rot = 180; apply(); flipSeal(); }
+  };
+  seal.addEventListener("pointerdown", (e) => {
+    if (state.sealFlipped) return;
+    const r = seal.getBoundingClientRect();
+    drag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot0: rot, x0: e.clientX, moved: false };
+    drag.a0 = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
+    try { seal.setPointerCapture(e.pointerId); } catch {}
+  });
+  seal.addEventListener("pointermove", (e) => {
+    if (!drag || state.sealFlipped) return;
+    if (Math.abs(e.clientX - drag.x0) > 4) drag.moved = true;
+    const a = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
+    let d = (a - drag.a0) * 180 / Math.PI;
+    if (d < -180) d += 360;
+    rot = Math.max(0, Math.min(180, drag.rot0 + Math.abs(d)));
+    apply();
+  });
+  const up = () => {
+    if (!drag) return;
+    const wasTap = !drag.moved;
+    drag = null;
+    if (wasTap && !state.sealFlipped) { rot = Math.min(180, rot + 60); apply(); }
+    finish();
+  };
+  seal.addEventListener("pointerup", up);
+  seal.addEventListener("pointercancel", () => { drag = null; });
+  $("#seal-btn").addEventListener("click", () => {
+    if (state.sealFlipped) return;
+    rot = Math.min(180, rot + 60);
+    apply();
+    finish();
+  });
+}
+
+function renderRank(stats) {
+  const list = $("#rank-list");
+  list.innerHTML = "";
+  const rows = (stats.countries || []).slice(0, 20);
+  if (!rows.length) {
+    const li = document.createElement("li");
+    li.textContent = T("rankEmpty");
+    list.appendChild(li);
+    return;
+  }
+  rows.forEach((c) => {
+    const li = document.createElement("li");
+    li.textContent = `${countryName(c.code, lang)} · ${c.count} ${T("lights")}`;
+    list.appendChild(li);
+  });
+}
+
+function coverMap(srcW, srcH, dstW, dstH) {
+  const scale = Math.max(dstW / srcW, dstH / srcH);
+  const dw = srcW * scale;
+  const dh = srcH * scale;
+  return { scale, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
+}
+
+function layoutFinale() {
+  const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+  const cx = map.ox + LANTERN.cx * map.scale;
+  const cy = map.oy + LANTERN.cy * map.scale;
+  const r = LANTERN.r * map.scale;
+  const mask = `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, r - 2)}px, #000 ${r + 16}px)`;
+  legoVideo.style.webkitMaskImage = mask;
+  legoVideo.style.maskImage = mask;
+  earth.setHorizon({ cx, cy, r });
+  earth.resize();
+}
+
+function fadeMedia(el, to, ms = 900) {
+  const from = el.volume;
+  const t0 = performance.now();
+  const tick = () => {
+    const p = Math.min(1, (performance.now() - t0) / ms);
+    el.volume = from + (to - from) * p;
+    if (p < 1) window.setTimeout(tick, 33);
+  };
+  tick();
+}
+
+function applyVideoMute() {
+  lanternVideo.muted = state.muted;
+  legoVideo.muted = state.muted;
+  tributeVideo.muted = state.muted;
+  introVideo.muted = state.muted;
+}
+
+function finaleStatus(live) {
+  const n = live.countryCount || 0;
+  const country = countryName(live.country || live.detectedCountry, lang);
+  if (live.offline) return T("finaleOffline");
+  if (skipLight || live.skipped) {
+    return n > 0 ? T("finalePreview", { n }) : T("finalePreviewEmpty");
+  }
+  if (n <= 0) return T("finaleEmpty");
+  if (live.alreadyLit) return T("finaleAlready", { country, n });
+  return T("finaleLight", { country, n });
+}
+
+async function startFinale() {
+  if (!allDone() || !state.lanternsGathered || finaleStarted || gathering) return;
+  if (!state.passIssued || !$("#pass-modal").classList.contains("hidden")) return;
+  finaleStarted = true;
+  audio.duck();
+  audio.fadeAmbience(0, 1200);
+  $$(".sky-lantern").forEach((el) => el.classList.add("rise"));
+  tomb.classList.add("rising");
+  await wait(1500);
+  finale.classList.remove("hidden");
+  $("#finale-ui").classList.add("hidden");
+  legoVideo.classList.remove("show");
+  $("#earth").classList.remove("show");
+  lanternVideo.style.opacity = "0";
+  lanternVideo.src = BASE + "assets/lanterns-finale-v2.mp4";
+  legoVideo.src = BASE + "assets/lego-landscape.mp4";
+  legoVideo.muted = state.muted;
+  legoVideo.volume = 0;
+  lanternVideo.muted = state.muted;
+  lanternVideo.volume = 0;
+  legoVideo.loop = true;
+  layoutFinale();
+  lanternVideo.currentTime = 0;
+  requestAnimationFrame(() => finale.classList.add("open"));
+  lanternVideo.style.transition = "opacity 1200ms ease";
+  try { await lanternVideo.play(); } catch { revealEarth(); }
+  lanternVideo.style.opacity = "1";
+  fadeMedia(lanternVideo, state.muted ? 0 : state.volume, 1200);
+  await wait(1200);
+  tomb.classList.add("hidden");
+  tomb.classList.remove("rising");
+}
+
+async function revealEarth() {
+  lanternVideo.style.opacity = "1";
+  legoVideo.classList.add("show");
+  layoutFinale();
+  fadeMedia(lanternVideo, 0, 1200);
+  legoVideo.volume = 0;
+  legoVideo.play().catch(() => {});
+  fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
+  await wait(700);
+  $("#earth").classList.add("show");
+  earth.start();
+  const live = await lightCountry({ skip: skipLight });
+  earth.setBeacons((live.countries || []).map((c) => ({ code: c.code, count: c.count })));
+  if (live.country) earth.focusCountry(live.country);
+  const country = countryName(live.country || live.detectedCountry, lang);
+  $("#finale-status").textContent = finaleStatus(live);
+  renderRank(live);
+  $("#finale-ui").classList.remove("hidden");
+  state.finale = {
+    number: live.total || 1,
+    country,
+    countryLights: live.countryLights || 0,
+  };
+  save();
+}
+
+async function openPass() {
+  const now = new Date();
+  const blob = await renderVigilPass({
+    number: (state.finale && state.finale.number) || 1,
+    country: (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang),
+    countryLights: (state.finale && state.finale.countryLights) || 0,
+    date: now.toLocaleDateString(lang),
+    time: now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }),
+    stamps: state.done,
+    text: T("pass"),
+    tribute: (T("pass") && T("pass").quote) || "Long Live 999",
+  });
+  const url = URL.createObjectURL(blob);
+  $("#pass-img").src = url;
+  $("#pass-download").href = url;
+  $("#pass-modal").classList.remove("hidden");
+}
+
+const puzzle = createPuzzle({
+  root: puzzleEl,
+  state,
+  save,
+  t,
+  lang: () => lang,
+  base: BASE,
+  onAlbumComplete(i) {
+    state.unlocked = ALBUMS[i].id;
+    save();
+    audio.playAlbum(ALBUMS[i].id);
+  },
+  onAllComplete() {
+    state.unlocked = state.unlocked || "fd";
+    save();
+  },
 });
 
-/* ---------------- pointer / loop ---------------- */
-function setPointer(x, y) {
-  state.pointer.x = x;
-  state.pointer.y = y;
-  if (!state.hasPointer) {
-    state.pointerSmooth.x = x;
-    state.pointerSmooth.y = y;
-    state.hasPointer = true;
+$$("[data-lang-root] .lang-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const menu = btn.parentElement.querySelector(".lang-menu");
+    const open = menu.classList.contains("hidden");
+    $$(".lang-menu").forEach((m) => m.classList.add("hidden"));
+    menu.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+});
+
+$("#enter").addEventListener("click", () => {
+  audio.setVolume(state.volume);
+  audio.setMuted(state.muted);
+  playIntro();
+  if (localPreview && params.get("skipIntro") === "1") leaveIntro();
+});
+$("#skip").addEventListener("click", () => leaveIntro());
+introVideo.addEventListener("ended", () => leaveIntro());
+introVideo.addEventListener("error", () => leaveIntro());
+
+$("#mic-hit").addEventListener("click", playTribute);
+$("#mail-hit").addEventListener("click", openLetter);
+tributeVideo.addEventListener("ended", endTribute);
+tributeVideo.addEventListener("error", endTribute);
+$("#letter-layer").addEventListener("click", (e) => {
+  if (e.target === $("#letter-layer") && state.sealFlipped) closeLetter();
+});
+
+$("#tomb-hit").addEventListener("click", () => {
+  if (!allDone()) {
+    hint.textContent = T("hintTombWait");
+    return;
   }
+  if (!state.lanternsGathered || gathering || !state.passIssued) {
+    hint.textContent = state.lanternsGathered ? T("hintLanterns") : T("hintComplete");
+    return;
+  }
+  startFinale();
+});
+
+$("#puzzle-back").addEventListener("click", closePuzzle);
+puzzleEl.addEventListener("puzzle-exit", closePuzzle);
+
+lanternVideo.addEventListener("timeupdate", () => {
+  if (lanternVideo.currentTime >= 7.6) {
+    legoVideo.classList.add("show");
+    layoutFinale();
+    if (legoVideo.paused) {
+      legoVideo.volume = 0;
+      legoVideo.play().catch(() => {});
+      fadeMedia(lanternVideo, 0, 1100);
+      fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
+    }
+  }
+  if (lanternVideo.currentTime >= 8.6 && legoVideo.classList.contains("show")) {
+    lanternVideo.style.opacity = "1";
+    $("#earth").classList.add("show");
+    layoutFinale();
+    earth.start();
+  }
+});
+lanternVideo.addEventListener("ended", revealEarth);
+
+$("#pass-close").addEventListener("click", () => $("#pass-modal").classList.add("hidden"));
+$("[data-close=pass]").addEventListener("click", () => $("#pass-modal").classList.add("hidden"));
+$("#finale-back").addEventListener("click", () => {
+  finaleStarted = false;
+  lanternVideo.pause();
+  legoVideo.pause();
+  legoVideo.classList.remove("show");
+  earth.stop();
+  finale.classList.remove("open");
+  finale.classList.add("hidden");
+  lanternVideo.style.opacity = "1";
+  showTomb();
+  audio.unduck();
+});
+
+$("#audio-toggle").addEventListener("click", () => {
+  state.muted = !state.muted;
+  audio.setMuted(state.muted);
+  applyVideoMute();
+  if (!state.muted && !finale.classList.contains("hidden") && legoVideo.classList.contains("show")) {
+    legoVideo.volume = state.volume;
+  }
+  save();
+  refreshCopy();
+});
+$("#volume").addEventListener("input", () => {
+  state.volume = Number($("#volume").value) / 100;
+  audio.setVolume(state.volume);
+  if (!finale.classList.contains("hidden") && legoVideo.classList.contains("show") && !state.muted) {
+    legoVideo.volume = state.volume;
+  }
+  save();
+});
+
+bindHover($("#mic-hit"));
+bindHover($("#mail-hit"));
+bindHover($("#tomb-hit"));
+$("#scene").addEventListener("pointermove", (e) => {
+  const mail = $("#mail-hit");
+  const r = mail.getBoundingClientRect();
+  const dist = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
+  mail.classList.toggle("near", dist < Math.max(r.width, r.height) * 1.35);
+});
+$("#shards").addEventListener("pointerover", (e) => {
+  const shard = e.target.closest(".shard.interactive");
+  if (shard) shard.classList.add("near");
+});
+$("#shards").addEventListener("pointerout", (e) => {
+  const shard = e.target.closest(".shard.interactive");
+  if (shard) shard.classList.remove("near");
+});
+
+window.addEventListener("resize", () => {
+  if (!tomb.classList.contains("hidden")) {
+    layoutScene();
+    restoreLanterns();
+  }
+  if (!finale.classList.contains("hidden")) layoutFinale();
+  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
+});
+
+$("#volume").value = String(Math.round(state.volume * 100));
+audio.setVolume(state.volume);
+audio.setMuted(state.muted);
+applyVideoMute();
+applyLang();
+
+if (localPreview && params.get("skipIntro") === "1") {
+  // still wait for enter so audio can start from a gesture if needed
 }
-window.addEventListener("pointermove", (e) => setPointer(e.clientX, e.clientY));
-window.addEventListener("pointerdown", (e) => setPointer(e.clientX, e.clientY));
-window.addEventListener(
-  "touchmove",
-  (e) => {
-    if (e.touches[0]) setPointer(e.touches[0].clientX, e.touches[0].clientY);
-  },
-  { passive: true },
-);
-
-window.addEventListener("resize", applyPeriod);
-
-function loop(now) {
-  state.pointerSmooth.x += (state.pointer.x - state.pointerSmooth.x) * 0.18;
-  state.pointerSmooth.y += (state.pointer.y - state.pointerSmooth.y) * 0.18;
-  drawFlash();
-  drawFx(now);
-  updateRelicReveal();
-  drawHolds(now);
-  requestAnimationFrame(loop);
-}
-
-// gentle idle sweep when nobody has moved the pointer yet (nice on touch devices)
-let idleT = 0;
-window.setInterval(() => {
-  if (state.hasPointer || !state.entered) return;
-  idleT += 0.02;
-  state.pointer.x = window.innerWidth * (0.5 + Math.sin(idleT) * 0.18);
-  state.pointer.y = window.innerHeight * (0.62 + Math.cos(idleT * 0.7) * 0.08);
-}, 50);
-
-initLanguageUI();
-applyLanguage();
-buildRelics();
-applyPeriod();
-if (trackChoice === "local") trackChoice = "beat";
-sound.setTrack(trackChoice);
-applyAudioUI();
-sound.setVolume(state.volume);
-sound.setMuted(state.muted);
-loadGlobal();
-requestAnimationFrame(loop);
-
-if (state.lit.has("pendant")) relicsEl.querySelector(".relic-pendant").classList.add("flipped");
-
-window.__vigil = { state, lightRelic, RELICS };
