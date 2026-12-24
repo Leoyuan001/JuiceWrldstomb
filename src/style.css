@@ -29,6 +29,16 @@ img, video { max-width: 100%; }
   position: relative;
 }
 .gate-inner { text-align: center; max-width: 28rem; }
+.gate-logo {
+  display: block;
+  width: min(292px, 74vw);
+  height: auto;
+  margin: 0 auto 18px;
+  padding: 12px 18px;
+  background: #efeae0;
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
 .gate-kicker { letter-spacing: 0.28em; font-size: 12px; color: var(--muted); margin: 0 0 12px; }
 .gate-999 {
   margin: 0;
@@ -319,7 +329,26 @@ img, video { max-width: 100%; }
   z-index: 5;
   background: linear-gradient(rgba(8,6,5,0.45), transparent);
 }
-.brand-999 { font-family: var(--serif); color: #fff; font-size: 22px; letter-spacing: 0.12em; }
+.brand { display: flex; align-items: center; min-width: 0; }
+.brand-logo, .brand-mark {
+  display: block;
+  background: #efeae0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.brand-logo {
+  height: 34px;
+  width: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.brand-mark {
+  display: none;
+  width: 34px;
+  height: 34px;
+  padding: 4px;
+  border-radius: 10px;
+  object-fit: contain;
+}
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
 .audio-ctl { display: flex; gap: 8px; align-items: center; }
 .icon-btn { width: 40px; height: 40px; padding: 0; }
@@ -783,6 +812,13 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
   .topbar { padding: 10px 10px; gap: 8px; }
   .topbar-actions { gap: 6px; }
   .songs-toggle { padding: 7px 10px; }
+  .brand-logo { display: none; }
+  .brand-mark { display: block; }
+}
+
+@media (max-width: 920px) and (orientation: landscape) {
+  .brand-logo { display: none; }
+  .brand-mark { display: block; }
 }
 
 @media (orientation: portrait) {

@@ -162,8 +162,38 @@ const ALBUM_MARKS = [
  * @param {HTMLImageElement[]} o.covers album covers
  * @param {object} o.text localized labels
  */
+function loadLogoMark() {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = (typeof import.meta !== "undefined" && import.meta.env && import.meta.env.BASE_URL ? import.meta.env.BASE_URL : "/") + "logo-mark.png";
+  });
+}
+
+function drawLogoStamp(ctx, img, cx, cy, size) {
+  if (!img) return;
+  const x = cx - size / 2;
+  const y = cy - size / 2;
+  const r = 12;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + size, y, x + size, y + size, r);
+  ctx.arcTo(x + size, y + size, x, y + size, r);
+  ctx.arcTo(x, y + size, x, y, r);
+  ctx.arcTo(x, y, x + size, y, r);
+  ctx.closePath();
+  ctx.fillStyle = "#efeae0";
+  ctx.fill();
+  ctx.clip();
+  ctx.drawImage(img, x + 6, y + 6, size - 12, size - 12);
+  ctx.restore();
+}
+
 export async function renderVigilPass(o) {
   try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+  const logoMark = await loadLogoMark();
   const text = o.text || {};
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
@@ -210,12 +240,13 @@ export async function renderVigilPass(o) {
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
+  drawLogoStamp(ctx, logoMark, W / 2, ty + 40, 40);
   ctx.fillStyle = "rgba(245,200,110,0.95)";
   fitFont(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", "600", 28, SERIF, tw - 120);
-  spaced(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", W / 2, ty + 78, 3);
+  spaced(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", W / 2, ty + 92, 3);
   ctx.fillStyle = "rgba(220,224,245,0.75)";
   fitFont(ctx, text.sub || "", "400", 24, SANS, tw - 140);
-  ctx.fillText(text.sub || "", W / 2, ty + 116);
+  ctx.fillText(text.sub || "", W / 2, ty + 124);
 
   ctx.save();
   ctx.shadowColor = "rgba(200,210,255,0.55)"; ctx.shadowBlur = 36;
