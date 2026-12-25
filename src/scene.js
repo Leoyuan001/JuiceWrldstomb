@@ -47,23 +47,19 @@ export function layoutPortraitScene(sc, viewW, viewH) {
 
 export function layoutMobileLandscapeScene(sc, viewW, viewH) {
   const box = requiredSceneBox(sc);
-  const topReserve = 46;
-  const bottomReserve = 34;
-  const sideReserve = 10;
-  const usableW = Math.max(240, viewW - sideReserve * 2);
-  const usableH = Math.max(180, viewH - topReserve - bottomReserve);
-  const boxW = Math.max(1, (box.r - box.x) * sc.w);
-  const boxH = Math.max(1, (box.b - box.y) * sc.h);
-  const scale = Math.min(usableW / boxW, usableH / boxH);
+  let scale = viewH / sc.h;
+  if (sc.w * scale > viewW) scale = viewW / sc.w;
   const dw = sc.w * scale;
   const dh = sc.h * scale;
-  let ox = sideReserve + usableW * 0.5 - dw * ((box.x + box.r) / 2);
-  let oy = topReserve + usableH * 0.5 - dh * ((box.y + box.b) / 2);
+  let ox = (viewW - dw) / 2;
+  let oy = (viewH - dh) / 2;
+  const hintBand = Math.min(34, Math.max(24, viewH * 0.085));
+  const stoneBottom = oy + box.b * dh;
+  if (stoneBottom > viewH - hintBand) oy -= stoneBottom - (viewH - hintBand);
+  const lanternTop = oy + 0.16 * dh;
+  if (lanternTop < 8) oy += 8 - lanternTop;
   if (dw >= viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
-  else ox = Math.min(Math.max(ox, sideReserve - box.x * dw), viewW - sideReserve - box.r * dw);
-  const minOy = topReserve - box.y * dh;
-  const maxOy = viewH - bottomReserve - box.b * dh;
-  oy = Math.min(Math.max(oy, Math.min(minOy, maxOy)), Math.max(minOy, maxOy));
+  else ox = (viewW - dw) / 2;
   return { scale, dw, dh, ox, oy, box };
 }
 
@@ -131,4 +127,97 @@ export function paintExtendedScene(canvas, img, layout, viewW, viewH) {
     const left = ox + dw - 10;
     drawCoverRegion(ctx, img, iw * 0.8, 0, iw * 0.2, ih, left, 0, viewW - left, viewH);
   }
+}
+
+function drawFeatheredArt(ctx, img, ox, oy, dw, dh, featherX, featherY, dpr) {
+  const off = document.createElement("canvas");
+  off.width = Math.max(1, Math.round(dw * dpr));
+  off.height = Math.max(1, Math.round(dh * dpr));
+  const o = off.getContext("2d");
+  o.setTransform(dpr, 0, 0, dpr, 0, 0);
+  o.drawImage(img, 0, 0, dw, dh);
+  o.globalCompositeOperation = "destination-in";
+  if (featherX > 0.5) {
+    const gx = o.createLinearGradient(0, 0, dw, 0);
+    const fx = Math.min(0.45, featherX / dw);
+    gx.addColorStop(0, "rgba(0,0,0,0)");
+    gx.addColorStop(fx, "rgba(0,0,0,1)");
+    gx.addColorStop(1 - fx, "rgba(0,0,0,1)");
+    gx.addColorStop(1, "rgba(0,0,0,0)");
+    o.fillStyle = gx;
+    o.fillRect(0, 0, dw, dh);
+  }
+  if (featherY > 0.5) {
+    const gy = o.createLinearGradient(0, 0, 0, dh);
+    const fy = Math.min(0.45, featherY / dh);
+    gy.addColorStop(0, "rgba(0,0,0,0)");
+    gy.addColorStop(fy, "rgba(0,0,0,1)");
+    gy.addColorStop(1 - fy, "rgba(0,0,0,1)");
+    gy.addColorStop(1, "rgba(0,0,0,0)");
+    o.fillStyle = gy;
+    o.fillRect(0, 0, dw, dh);
+  }
+  ctx.drawImage(off, ox, oy, dw, dh);
+}
+
+function paintClampedWing(ctx, img, side, ox, oy, dw, dh, viewW, viewH, feather) {
+  const gap = side === "left" ? ox : viewW - (ox + dw);
+  if (gap < 0.5) return;
+  const iw = img.naturalWidth;
+  const ih = img.naturalHeight;
+  const srcW = Math.max(8, iw * 0.035);
+  const sx = side === "left" ? 0 : iw - srcW;
+  ctx.save();
+  ctx.filter = "blur(6px)";
+  if (side === "left") ctx.drawImage(img, sx, 0, srcW, ih, -10, oy, ox + feather + 12, dh);
+  else ctx.drawImage(img, sx, 0, srcW, ih, ox + dw - feather - 2, oy, gap + feather + 12, dh);
+  ctx.restore();
+}
+
+function paintClampedBand(ctx, canvas, edge, oy, dh, viewW, viewH, feather, dpr) {
+  const gap = edge === "top" ? oy : viewH - (oy + dh);
+  if (gap < 0.5) return;
+  const srcY = edge === "top"
+    ? Math.max(0, Math.round(oy * dpr))
+    : Math.min(canvas.height - 1, Math.round((oy + dh - 1) * dpr));
+  ctx.save();
+  ctx.beginPath();
+  if (edge === "top") ctx.rect(0, 0, viewW, oy + feather);
+  else ctx.rect(0, oy + dh - feather, viewW, gap + feather);
+  ctx.clip();
+  ctx.filter = "blur(16px)";
+  if (edge === "top") ctx.drawImage(canvas, 0, srcY, canvas.width, 1, 0, -20, viewW, oy + feather + 28);
+  else ctx.drawImage(canvas, 0, srcY, canvas.width, 1, 0, oy + dh - feather - 8, viewW, gap + feather + 28);
+  ctx.restore();
+}
+
+export function paintSeamlessScene(canvas, img, layout, viewW, viewH) {
+  if (!canvas || !img || !img.naturalWidth) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  canvas.style.width = viewW + "px";
+  canvas.style.height = viewH + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, viewW, viewH);
+
+  const { ox, oy, dw, dh } = layout;
+  const featherX = ox > 0.5 || ox + dw < viewW - 0.5 ? 10 : 0;
+  const featherY = oy > 0.5 || oy + dh < viewH - 0.5 ? 14 : 0;
+  ctx.fillStyle = "#1c120e";
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.drawImage(img, ox, oy, dw, dh);
+  paintClampedWing(ctx, img, "left", ox, oy, dw, dh, viewW, viewH, featherX);
+  paintClampedWing(ctx, img, "right", ox, oy, dw, dh, viewW, viewH, featherX);
+  if (oy > 0.5) {
+    ctx.drawImage(img, 0, 0, img.naturalWidth, 1, ox, 0, dw, oy + 1);
+    paintClampedBand(ctx, canvas, "top", oy, dh, viewW, viewH, Math.max(featherY, 12), dpr);
+  }
+  if (oy + dh < viewH - 0.5) {
+    const srcY = Math.min(canvas.height - 1, Math.max(0, Math.round((oy + dh - 1) * dpr)));
+    ctx.drawImage(canvas, 0, srcY, canvas.width, 1, 0, oy + dh - 1, viewW, viewH - (oy + dh) + 1);
+    paintClampedBand(ctx, canvas, "bottom", oy, dh, viewW, viewH, Math.max(featherY, 12), dpr);
+  }
+  if (featherX > 0.5 || featherY > 0.5) drawFeatheredArt(ctx, img, ox, oy, dw, dh, featherX, featherY, dpr);
 }

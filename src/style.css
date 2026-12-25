@@ -1029,12 +1029,20 @@ html.mobile-land .tomb .tomb-hit {
   min-width: 44px;
   min-height: 44px;
 }
-html.mobile-land .tomb.extend-x .tomb-art,
-html.mobile-land .tomb.extend-y .tomb-art,
-html.mobile-land .tomb.extend-x.extend-y .tomb-art,
 html.mobile-land .tomb-art {
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%);
-  mask-image: linear-gradient(to right, transparent 0, #000 9%, #000 91%, transparent 100%);
+  opacity: 0;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.mobile-land .intro-video,
+html.mobile-land .bridge-frame {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 36px, #000 calc(100% - 36px), transparent 100%);
+}
+html.mobile-land .stage,
+html.mobile-land .lanterns,
+html.mobile-land .lantern-canvas {
+  overflow: visible;
 }
 html.mobile-land .skip {
   right: max(12px, env(safe-area-inset-right));

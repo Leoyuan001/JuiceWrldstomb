@@ -190,10 +190,11 @@ export function createLanternField(root) {
     canvas.style.width = width + "px";
     canvas.style.height = height + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const artWidth = Number(root.dataset.artWidth) || width;
     items.forEach((item) => {
       item.x = item.nx * width;
       item.y = item.ny * height;
-      item.w = item.scale * Math.max(26, width * 0.034);
+      item.w = item.scale * Math.max(26, artWidth * 0.034);
       item.h = item.w * 1.48;
     });
   }
@@ -266,7 +267,7 @@ export function createLanternField(root) {
         rise: 0,
         x: nx * width,
         y: ny * height,
-        w: scale * Math.max(26, width * 0.034),
+        w: scale * Math.max(26, (Number(root.dataset.artWidth) || width) * 0.034),
         h: 0,
       };
       item.h = item.w * 1.48;

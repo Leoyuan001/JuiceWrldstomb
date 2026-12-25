@@ -6,7 +6,7 @@ import { claimVigil, getStats, lightCountry, setApiBase } from "./api.js";
 import { countryName, guessCountryFromTimezone } from "./countries.js";
 import { renderVigilPass, renderVigilPassLandscape } from "./pass.js";
 import { createLanternCarry, createLanternField } from "./lanterns.js";
-import { layoutCoverScene, layoutMobileLandscapeScene, layoutPortraitScene, paintExtendedScene } from "./scene.js";
+import { layoutCoverScene, layoutMobileLandscapeScene, layoutPortraitScene, paintExtendedScene, paintSeamlessScene } from "./scene.js";
 import { armInlineVideo, isMobileLandscape, isMobilePortrait, syncMobileClasses, tryLockLandscape } from "./mobile.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
@@ -290,7 +290,8 @@ function paintSceneFill() {
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
   const layout = lastPlaced || (sceneKey === "port" ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH));
-  paintExtendedScene(canvas, tombArt, layout, viewW, viewH);
+  if (tomb.classList.contains("mobile-land")) paintSeamlessScene(canvas, tombArt, layout, viewW, viewH);
+  else paintExtendedScene(canvas, tombArt, layout, viewW, viewH);
 }
 
 function screenBoxToStage(box, placed) {
@@ -372,12 +373,33 @@ function layoutScene() {
   stage.style.height = dh + "px";
   tomb.classList.toggle("extend-y", oy > 1 || oy + dh < viewH - 1);
   tomb.classList.toggle("extend-x", ox > 1 || ox + dw < viewW - 1);
+  const lanternRoot = $("#lanterns");
+  if (mobileLand) {
+    lanternRoot.style.inset = "auto";
+    lanternRoot.style.left = -ox + "px";
+    lanternRoot.style.top = -oy + "px";
+    lanternRoot.style.right = "auto";
+    lanternRoot.style.bottom = "auto";
+    lanternRoot.style.width = viewW + "px";
+    lanternRoot.style.height = viewH + "px";
+    lanternRoot.dataset.artWidth = String(dw);
+  } else {
+    lanternRoot.style.inset = "";
+    lanternRoot.style.left = "";
+    lanternRoot.style.top = "";
+    lanternRoot.style.right = "";
+    lanternRoot.style.bottom = "";
+    lanternRoot.style.width = "";
+    lanternRoot.style.height = "";
+    delete lanternRoot.dataset.artWidth;
+  }
   const back = $("#scene-back");
   if (back) {
     back.src = sc.src;
     back.classList.remove("show");
   }
   if (tombArt.complete && tombArt.naturalWidth) paintSceneFill();
+  lanternField.resize();
 
   const place = (el, box) => {
     el.style.left = box.x * 100 + "%";
@@ -458,6 +480,28 @@ function paintIntroFill() {
   if (introVideo.readyState < 2) return;
   const vw = introVideo.videoWidth || 1280;
   const vh = introVideo.videoHeight || 720;
+  if (intro.classList.contains("contain") && !intro.classList.contains("portrait")) {
+    const scale = Math.min(viewW / vw, viewH / vh);
+    const dw = vw * scale;
+    const dh = vh * scale;
+    const ox = (viewW - dw) / 2;
+    const oy = (viewH - dh) / 2;
+    ctx.drawImage(introVideo, ox, oy, dw, dh);
+    const feather = 36;
+    if (ox > 0.5) {
+      ctx.save();
+      ctx.filter = "blur(14px)";
+      ctx.drawImage(introVideo, 0, 0, 1, vh, -18, oy - 6, ox + feather + 24, dh + 12);
+      ctx.restore();
+    }
+    if (ox + dw < viewW - 0.5) {
+      ctx.save();
+      ctx.filter = "blur(14px)";
+      ctx.drawImage(introVideo, vw - 1, 0, 1, vh, ox + dw - feather - 6, oy - 6, viewW - (ox + dw) + feather + 24, dh + 12);
+      ctx.restore();
+    }
+    return;
+  }
   const scale = Math.max(viewW / vw, viewH / vh);
   const dw = vw * scale;
   const dh = vh * scale;
@@ -1204,15 +1248,24 @@ const lanternField = createLanternField($("#lanterns"));
 const lanternCarry = createLanternCarry();
 
 function lanternAnchor(x, y) {
-  if (sceneKey !== "port" || !lastPlaced) return { x, y };
+  if (!lastPlaced) return { x, y };
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  const sx = viewW * (0.58 + (x - 0.7) * 0.7);
-  const sy = viewH * (0.22 + (y - 0.2) * 0.55);
-  return {
-    x: (sx - lastPlaced.ox) / lastPlaced.dw,
-    y: (sy - lastPlaced.oy) / lastPlaced.dh,
-  };
+  if (sceneKey === "port") {
+    const sx = viewW * (0.58 + (x - 0.7) * 0.7);
+    const sy = viewH * (0.22 + (y - 0.2) * 0.55);
+    return {
+      x: (sx - lastPlaced.ox) / lastPlaced.dw,
+      y: (sy - lastPlaced.oy) / lastPlaced.dh,
+    };
+  }
+  if (tomb.classList.contains("mobile-land")) {
+    return {
+      x: (lastPlaced.ox + x * lastPlaced.dw) / viewW,
+      y: (lastPlaced.oy + y * lastPlaced.dh) / viewH,
+    };
+  }
+  return { x, y };
 }
 
 function spawnLantern(x, y, lit = true, extra = {}) {
