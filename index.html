@@ -30,6 +30,23 @@
   </head>
   <body>
     <div id="app">
+      <div id="rotate-prompt" class="rotate-prompt hidden" role="dialog" aria-modal="true" aria-labelledby="rotate-title" aria-hidden="true">
+        <div class="lang lang-rotate" data-lang-root>
+          <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <span class="lang-current">简体中文</span>
+          </button>
+          <ul class="lang-menu hidden" role="listbox"></ul>
+        </div>
+        <div class="rotate-inner">
+          <img class="rotate-logo" src="%BASE_URL%logo-lockup.png" alt="juicewrld's tomb" width="392" height="122" />
+          <div class="rotate-phone" aria-hidden="true">
+            <span class="rotate-phone-body"></span>
+          </div>
+          <h2 id="rotate-title" class="rotate-title">请将手机横过来</h2>
+          <p id="rotate-body" class="rotate-body">横过来以后，才能看到完整的画面和视频。</p>
+          <button id="rotate-enter" class="enter-btn" type="button">进入</button>
+        </div>
+      </div>
       <section id="gate" class="gate">
         <div class="lang lang-gate" data-lang-root>
           <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">

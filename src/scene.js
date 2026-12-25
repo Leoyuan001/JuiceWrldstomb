@@ -45,6 +45,28 @@ export function layoutPortraitScene(sc, viewW, viewH) {
   return { scale, dw, dh, ox, oy, box: requiredSceneBox(sc) };
 }
 
+export function layoutMobileLandscapeScene(sc, viewW, viewH) {
+  const box = requiredSceneBox(sc);
+  const topReserve = 46;
+  const bottomReserve = 34;
+  const sideReserve = 10;
+  const usableW = Math.max(240, viewW - sideReserve * 2);
+  const usableH = Math.max(180, viewH - topReserve - bottomReserve);
+  const boxW = Math.max(1, (box.r - box.x) * sc.w);
+  const boxH = Math.max(1, (box.b - box.y) * sc.h);
+  const scale = Math.min(usableW / boxW, usableH / boxH);
+  const dw = sc.w * scale;
+  const dh = sc.h * scale;
+  let ox = sideReserve + usableW * 0.5 - dw * ((box.x + box.r) / 2);
+  let oy = topReserve + usableH * 0.5 - dh * ((box.y + box.b) / 2);
+  if (dw >= viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
+  else ox = Math.min(Math.max(ox, sideReserve - box.x * dw), viewW - sideReserve - box.r * dw);
+  const minOy = topReserve - box.y * dh;
+  const maxOy = viewH - bottomReserve - box.b * dh;
+  oy = Math.min(Math.max(oy, Math.min(minOy, maxOy)), Math.max(minOy, maxOy));
+  return { scale, dw, dh, ox, oy, box };
+}
+
 export function layoutCoverScene(sc, viewW, viewH) {
   const box = requiredSceneBox(sc);
   const boxW = Math.max(1, (box.r - box.x) * sc.w);

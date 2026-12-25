@@ -4,9 +4,10 @@ import { createPuzzle, puzzleGrid } from "./puzzle.js";
 import { createEarth } from "./earth.js";
 import { claimVigil, getStats, lightCountry, setApiBase } from "./api.js";
 import { countryName, guessCountryFromTimezone } from "./countries.js";
-import { renderVigilPass } from "./pass.js";
+import { renderVigilPass, renderVigilPassLandscape } from "./pass.js";
 import { createLanternCarry, createLanternField } from "./lanterns.js";
-import { layoutCoverScene, layoutPortraitScene, paintExtendedScene } from "./scene.js";
+import { layoutCoverScene, layoutMobileLandscapeScene, layoutPortraitScene, paintExtendedScene } from "./scene.js";
+import { armInlineVideo, isMobileLandscape, isMobilePortrait, syncMobileClasses, tryLockLandscape } from "./mobile.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SAVE_KEY = "juicewrldstomb-v4";
@@ -153,6 +154,10 @@ function applyLang() {
 
 function refreshCopy() {
   $("#enter").textContent = T("enter");
+  $("#rotate-title").textContent = T("rotateTitle");
+  $("#rotate-body").textContent = T("rotateBody");
+  $("#rotate-enter").textContent = T("rotateEnter");
+  $("#rotate-prompt").setAttribute("aria-label", T("rotateTitle"));
   $(".gate-kicker").textContent = T("gateKicker");
   $(".gate-sub").textContent = T("gateSub");
   $(".gate-note").textContent = T("gateNote");
@@ -342,14 +347,20 @@ function portraitPropLayout(sc, placed, viewW, viewH) {
 
 function layoutScene() {
   const portrait = window.innerHeight > window.innerWidth;
+  const mobileLand = isMobileLandscape();
   sceneKey = portrait ? "port" : "land";
   const sc = SCENES[sceneKey];
   if (tombArt.getAttribute("src") !== sc.src) tombArt.src = sc.src;
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  const placed = portrait ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH);
+  const placed = portrait
+    ? layoutPortraitScene(sc, viewW, viewH)
+    : mobileLand
+      ? layoutMobileLandscapeScene(sc, viewW, viewH)
+      : layoutCoverScene(sc, viewW, viewH);
   lastPlaced = placed;
   tomb.classList.toggle("portrait", portrait);
+  tomb.classList.toggle("mobile-land", mobileLand);
   const props = portrait ? portraitPropLayout(sc, placed, viewW, viewH) : null;
   const dw = placed.dw;
   const dh = placed.dh;
@@ -432,7 +443,7 @@ function stopIntroFill() {
 
 function paintIntroFill() {
   const canvas = $("#intro-fill");
-  if (!canvas || intro.classList.contains("hidden") || !intro.classList.contains("portrait")) return;
+  if (!canvas || intro.classList.contains("hidden") || !(intro.classList.contains("portrait") || intro.classList.contains("contain"))) return;
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -456,10 +467,16 @@ function paintIntroFill() {
   ctx.restore();
 }
 
+function introUsesContain() {
+  return window.innerHeight > window.innerWidth || isMobileLandscape();
+}
+
 function layoutIntro() {
   const portrait = window.innerHeight > window.innerWidth;
+  const contain = introUsesContain();
   intro.classList.toggle("portrait", portrait);
-  if (!portrait) {
+  intro.classList.toggle("contain", contain);
+  if (!contain) {
     introVideo.style.width = "";
     introVideo.style.height = "";
     introVideo.style.left = "";
@@ -499,7 +516,7 @@ function finishIntro() {
   $("#skip").classList.remove("hidden");
   introVideo.pause();
   intro.classList.add("hidden");
-  intro.classList.remove("leaving", "bridging", "portrait");
+  intro.classList.remove("leaving", "bridging", "portrait", "contain");
   introVideo.style.opacity = "";
   intro.setAttribute("aria-hidden", "true");
   $("#bridge").classList.add("hidden");
@@ -511,7 +528,7 @@ function videoContentRect(video) {
   const r = video.getBoundingClientRect();
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
-  const contain = intro.classList.contains("portrait") || getComputedStyle(video).objectFit === "contain";
+  const contain = intro.classList.contains("portrait") || intro.classList.contains("contain") || getComputedStyle(video).objectFit === "contain";
   const scale = contain ? Math.min(r.width / vw, r.height / vh) : Math.max(r.width / vw, r.height / vh);
   const dw = vw * scale;
   const dh = vh * scale;
@@ -960,6 +977,7 @@ function playIntro() {
   intro.setAttribute("aria-hidden", "false");
   introVideo.style.opacity = "1";
   introVideo.src = BASE + "assets/intro-anime.mp4";
+  armInlineVideo(introVideo);
   introVideo.currentTime = 0;
   introVideo.play().catch(() => {
     window.setTimeout(() => { if (introVideo.paused && !introLeaving) leaveIntro(); }, 1800);
@@ -1111,7 +1129,7 @@ function armTributeAudio() {
   tributeVideo.muted = !!state.muted;
   tributeVideo.defaultMuted = !!state.muted;
   tributeVideo.volume = state.muted ? 0 : 1;
-  tributeVideo.playsInline = true;
+  armInlineVideo(tributeVideo);
 }
 
 function prepareTributeClip() {
@@ -1403,15 +1421,54 @@ function coverMap(srcW, srcH, dstW, dstH) {
   return { scale, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
 }
 
+function containMap(srcW, srcH, dstW, dstH) {
+  const scale = Math.min(dstW / srcW, dstH / srcH);
+  const dw = srcW * scale;
+  const dh = srcH * scale;
+  return { scale, dw, dh, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
+}
+
 const FINALE_CROP = 1.06;
 
+function placeFinaleVideo(video, box) {
+  if (!video) return;
+  if (!box) {
+    video.style.left = "";
+    video.style.top = "";
+    video.style.width = "";
+    video.style.height = "";
+    return;
+  }
+  video.style.left = box.ox + "px";
+  video.style.top = box.oy + "px";
+  video.style.width = box.dw + "px";
+  video.style.height = box.dh + "px";
+}
+
 function layoutFinale() {
-  const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
-  const scale = map.scale * FINALE_CROP;
-  const dw = LANTERN.w * scale;
-  const dh = LANTERN.h * scale;
-  const ox = (window.innerWidth - dw) / 2;
-  const oy = (window.innerHeight - dh) / 2;
+  const mobileLand = isMobileLandscape();
+  finale.classList.toggle("contain", mobileLand);
+  let scale;
+  let ox;
+  let oy;
+  if (mobileLand) {
+    const map = containMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+    scale = map.scale;
+    ox = map.ox;
+    oy = map.oy;
+    placeFinaleVideo(lanternVideo, map);
+    const lego = containMap(1280, 720, map.dw, map.dh);
+    placeFinaleVideo(legoVideo, { dw: lego.dw, dh: lego.dh, ox: map.ox + lego.ox, oy: map.oy + lego.oy });
+  } else {
+    const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+    scale = map.scale * FINALE_CROP;
+    const dw = LANTERN.w * scale;
+    const dh = LANTERN.h * scale;
+    ox = (window.innerWidth - dw) / 2;
+    oy = (window.innerHeight - dh) / 2;
+    placeFinaleVideo(lanternVideo, null);
+    placeFinaleVideo(legoVideo, null);
+  }
   const cx = ox + LANTERN.cx * scale;
   const cy = oy + LANTERN.cy * scale;
   const r = LANTERN.r * scale;
@@ -1516,6 +1573,8 @@ async function startFinale() {
   lanternVideo.style.opacity = "0";
   lanternVideo.src = BASE + "assets/lanterns-finale-v2.mp4";
   legoVideo.src = BASE + "assets/lego-landscape.mp4";
+  armInlineVideo(lanternVideo);
+  armInlineVideo(legoVideo);
   legoVideo.muted = state.muted;
   legoVideo.volume = 0;
   lanternVideo.muted = state.muted;
@@ -1585,7 +1644,7 @@ async function openPass() {
     const row = (stats.countries || []).find((c) => c.code === code);
     countryLights = stats.offline ? null : (row ? row.count : 0);
   }
-  const blob = await renderVigilPass({
+  const passOpts = {
     number,
     country,
     countryLights: countryLights == null ? "—" : countryLights,
@@ -1594,9 +1653,12 @@ async function openPass() {
     stamps: state.done,
     text: T("pass"),
     tribute: (T("pass") && T("pass").quote) || "Long Live 999",
-  });
+  };
+  const landscapePass = isMobileLandscape();
+  const blob = landscapePass ? await renderVigilPassLandscape(passOpts) : await renderVigilPass(passOpts);
   const url = URL.createObjectURL(blob);
   $("#pass-img").src = url;
+  $("#pass-img").dataset.land = landscapePass ? "1" : "0";
   $("#pass-download").href = url;
   $("#pass-modal").classList.remove("hidden");
 }
@@ -1631,7 +1693,41 @@ $$("[data-lang-root] .lang-btn").forEach((btn) => {
   });
 });
 
-$("#enter").addEventListener("click", () => {
+function syncRotatePrompt() {
+  const prompt = $("#rotate-prompt");
+  const show = isMobilePortrait();
+  prompt.classList.toggle("hidden", !show);
+  prompt.setAttribute("aria-hidden", show ? "false" : "true");
+}
+
+function refreshViewport() {
+  syncMobileClasses();
+  syncRotatePrompt();
+  if (!intro.classList.contains("hidden")) layoutIntro();
+  if (!tomb.classList.contains("hidden")) {
+    layoutScene();
+    restoreLanterns();
+    lanternField.resize();
+  }
+  if (!finale.classList.contains("hidden")) layoutFinale();
+  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
+  const passImg = $("#pass-img");
+  if (!$("#pass-modal").classList.contains("hidden") && passImg.dataset.land !== (isMobileLandscape() ? "1" : "0")) {
+    openPass();
+  }
+}
+
+$("#rotate-enter").addEventListener("click", async () => {
+  await tryLockLandscape();
+  syncRotatePrompt();
+});
+$("#enter").addEventListener("click", async () => {
+  if (isMobilePortrait()) {
+    await tryLockLandscape();
+    syncRotatePrompt();
+    return;
+  }
+  if (isMobileLandscape()) await tryLockLandscape();
   audio.setVolume(state.volume);
   audio.setMuted(state.muted);
   playIntro();
@@ -1757,22 +1853,21 @@ $("#shards").addEventListener("pointerout", (e) => {
   if (shard) shard.classList.remove("near");
 });
 
-window.addEventListener("resize", () => {
-  if (!intro.classList.contains("hidden")) layoutIntro();
-  if (!tomb.classList.contains("hidden")) {
-    layoutScene();
-    restoreLanterns();
-    lanternField.resize();
-  }
-  if (!finale.classList.contains("hidden")) layoutFinale();
-  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
-});
+window.addEventListener("resize", refreshViewport);
+window.addEventListener("orientationchange", () => window.setTimeout(refreshViewport, 80));
+if (window.visualViewport) window.visualViewport.addEventListener("resize", refreshViewport);
 
 $("#volume").value = String(Math.round(state.volume * 100));
 audio.setVolume(state.volume);
 audio.setMuted(state.muted);
 applyVideoMute();
 prepareTributeClip();
+armInlineVideo(introVideo);
+armInlineVideo(tributeVideo);
+armInlineVideo(lanternVideo);
+armInlineVideo(legoVideo);
+syncMobileClasses();
+syncRotatePrompt();
 applyLang();
 
 if (localPreview && params.get("skipIntro") === "1") {
