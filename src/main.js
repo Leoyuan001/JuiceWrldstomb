@@ -7,12 +7,70 @@ import { countryName, guessCountryFromTimezone } from "./countries.js";
 import { renderVigilPass, renderVigilPassLandscape } from "./pass.js";
 import { createLanternCarry, createLanternField } from "./lanterns.js";
 import { layoutCoverScene, layoutMobileLandscapeScene, layoutPortraitScene, paintExtendedScene, paintSeamlessScene } from "./scene.js";
-import { armInlineVideo, isMobileLandscape, isMobilePortrait, syncMobileClasses, tryLockLandscape } from "./mobile.js";
+import { armInlineVideo, isMobileDevice, isMobileLandscape, isMobilePortrait, syncMobileClasses, tryLockLandscape, visibleViewport } from "./mobile.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SAVE_KEY = "juicewrldstomb-v4";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function bleedViewport() {
+  const view = visibleViewport();
+  const width = Math.max(view.width, window.innerWidth || 0, document.documentElement.clientWidth || 0);
+  const height = Math.max(view.height, window.innerHeight || 0, document.documentElement.clientHeight || 0);
+  return {
+    width: Math.max(1, Math.round(width)),
+    height: Math.max(1, Math.round(height)),
+    left: 0,
+    top: 0,
+    view,
+  };
+}
+
+function clearShellBox(el) {
+  if (!el) return;
+  el.style.left = "";
+  el.style.top = "";
+  el.style.right = "";
+  el.style.bottom = "";
+  el.style.width = "";
+  el.style.height = "";
+}
+
+function coverShell(el) {
+  if (!el) return;
+  if (!isMobileDevice()) {
+    clearShellBox(el);
+    return;
+  }
+  const box = bleedViewport();
+  el.style.position = el === tomb ? "relative" : "fixed";
+  el.style.left = "0px";
+  el.style.top = "0px";
+  el.style.right = "auto";
+  el.style.bottom = "auto";
+  el.style.width = box.width + "px";
+  el.style.height = box.height + "px";
+}
+
+function layoutBox(el) {
+  const rect = el.getBoundingClientRect();
+  const bleed = bleedViewport();
+  const view = bleed.view;
+  const shellW = Math.max(1, Math.round(rect.width || el.clientWidth || bleed.width));
+  const shellH = Math.max(1, Math.round(rect.height || el.clientHeight || bleed.height));
+  const width = Math.max(1, Math.round(Math.min(shellW, view.width || shellW)));
+  const height = Math.max(1, Math.round(Math.min(shellH, view.height || shellH)));
+  const left = Math.max(0, view.left || 0);
+  const top = Math.max(0, view.top || 0);
+  return { width, height, left, top, shellW, shellH };
+}
+
+function captionReserve() {
+  const ui = document.querySelector(".bottom-ui");
+  const measured = ui ? Math.ceil(ui.getBoundingClientRect().height) : 0;
+  return Math.max(54, measured + 8);
+}
 
 const params = new URLSearchParams(location.search);
 const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -287,10 +345,12 @@ function closeSongPanel() {
 function paintSceneFill() {
   const canvas = $("#scene-fill");
   const sc = SCENES[sceneKey] || TOMB_SCENE;
-  const viewW = window.innerWidth;
-  const viewH = window.innerHeight;
+  const mobileLand = tomb.classList.contains("mobile-land");
+  const box = mobileLand ? layoutBox(tomb) : { width: window.innerWidth, height: window.innerHeight, shellW: window.innerWidth, shellH: window.innerHeight };
+  const viewW = mobileLand ? box.shellW : box.width;
+  const viewH = mobileLand ? box.shellH : box.height;
   const layout = lastPlaced || (sceneKey === "port" ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH));
-  if (tomb.classList.contains("mobile-land")) paintSeamlessScene(canvas, tombArt, layout, viewW, viewH);
+  if (mobileLand) paintSeamlessScene(canvas, tombArt, layout, viewW, viewH);
   else paintExtendedScene(canvas, tombArt, layout, viewW, viewH);
 }
 
@@ -347,18 +407,24 @@ function portraitPropLayout(sc, placed, viewW, viewH) {
 }
 
 function layoutScene() {
-  const portrait = window.innerHeight > window.innerWidth;
+  const portrait = visibleViewport().height > visibleViewport().width;
   const mobileLand = isMobileLandscape();
   sceneKey = portrait ? "port" : "land";
   const sc = SCENES[sceneKey];
   if (tombArt.getAttribute("src") !== sc.src) tombArt.src = sc.src;
-  const viewW = window.innerWidth;
-  const viewH = window.innerHeight;
+  coverShell(tomb);
+  const box = mobileLand ? layoutBox(tomb) : { width: window.innerWidth, height: window.innerHeight, left: 0, top: 0, shellW: window.innerWidth, shellH: window.innerHeight };
+  const viewW = mobileLand ? box.shellW : box.width;
+  const viewH = mobileLand ? box.shellH : box.height;
   const placed = portrait
     ? layoutPortraitScene(sc, viewW, viewH)
     : mobileLand
-      ? layoutMobileLandscapeScene(sc, viewW, viewH)
+      ? layoutMobileLandscapeScene(sc, box.width, box.height, captionReserve())
       : layoutCoverScene(sc, viewW, viewH);
+  if (mobileLand) {
+    placed.ox += box.left;
+    placed.oy += box.top;
+  }
   lastPlaced = placed;
   tomb.classList.toggle("portrait", portrait);
   tomb.classList.toggle("mobile-land", mobileLand);
@@ -463,11 +529,8 @@ function stopIntroFill() {
   introFillTimer = 0;
 }
 
-function paintIntroFill() {
-  const canvas = $("#intro-fill");
-  if (!canvas || intro.classList.contains("hidden") || !(intro.classList.contains("portrait") || intro.classList.contains("contain"))) return;
-  const viewW = window.innerWidth;
-  const viewH = window.innerHeight;
+function paintEdgeFill(canvas, source, viewW, viewH, fill, frame) {
+  if (!canvas || !source) return;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.max(1, Math.round(viewW * dpr));
   canvas.height = Math.max(1, Math.round(viewH * dpr));
@@ -475,51 +538,76 @@ function paintIntroFill() {
   canvas.style.height = viewH + "px";
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#1a100c";
+  ctx.fillStyle = fill;
   ctx.fillRect(0, 0, viewW, viewH);
-  if (introVideo.readyState < 2) return;
-  const vw = introVideo.videoWidth || 1280;
-  const vh = introVideo.videoHeight || 720;
-  if (intro.classList.contains("contain") && !intro.classList.contains("portrait")) {
-    const scale = Math.min(viewW / vw, viewH / vh);
-    const dw = vw * scale;
-    const dh = vh * scale;
-    const ox = (viewW - dw) / 2;
-    const oy = (viewH - dh) / 2;
-    ctx.drawImage(introVideo, ox, oy, dw, dh);
-    const feather = 36;
-    if (ox > 0.5) {
-      ctx.save();
-      ctx.filter = "blur(14px)";
-      ctx.drawImage(introVideo, 0, 0, 1, vh, -18, oy - 6, ox + feather + 24, dh + 12);
-      ctx.restore();
-    }
-    if (ox + dw < viewW - 0.5) {
-      ctx.save();
-      ctx.filter = "blur(14px)";
-      ctx.drawImage(introVideo, vw - 1, 0, 1, vh, ox + dw - feather - 6, oy - 6, viewW - (ox + dw) + feather + 24, dh + 12);
-      ctx.restore();
-    }
+  const sw = source.videoWidth || source.naturalWidth || 0;
+  const sh = source.videoHeight || source.naturalHeight || 0;
+  if (!sw || !sh || !frame) return;
+  const { ox, oy, dw, dh } = frame;
+  ctx.drawImage(source, ox, oy, dw, dh);
+  const feather = 42;
+  if (ox > 0.5) {
+    ctx.save();
+    ctx.filter = "blur(18px)";
+    ctx.drawImage(source, 0, 0, Math.max(2, sw * 0.04), sh, -24, oy - 10, ox + feather + 36, dh + 20);
+    ctx.restore();
+  }
+  if (ox + dw < viewW - 0.5) {
+    ctx.save();
+    ctx.filter = "blur(18px)";
+    const edge = Math.max(2, sw * 0.04);
+    ctx.drawImage(source, sw - edge, 0, edge, sh, ox + dw - feather - 10, oy - 10, viewW - (ox + dw) + feather + 36, dh + 20);
+    ctx.restore();
+  }
+  if (oy > 0.5) {
+    ctx.save();
+    ctx.filter = "blur(16px)";
+    ctx.drawImage(source, 0, 0, sw, 1, ox - 8, -20, dw + 16, oy + feather + 28);
+    ctx.restore();
+  }
+  if (oy + dh < viewH - 0.5) {
+    ctx.save();
+    ctx.filter = "blur(16px)";
+    ctx.drawImage(source, 0, sh - 1, sw, 1, ox - 8, oy + dh - feather - 8, dw + 16, viewH - (oy + dh) + feather + 28);
+    ctx.restore();
+  }
+}
+
+function paintIntroFill() {
+  const canvas = $("#intro-fill");
+  if (!canvas || intro.classList.contains("hidden") || !(intro.classList.contains("portrait") || intro.classList.contains("contain"))) return;
+  const box = layoutBox(intro);
+  const viewW = box.shellW;
+  const viewH = box.shellH;
+  if (introVideo.readyState < 2) {
+    paintEdgeFill(canvas, null, viewW, viewH, "#1a100c", null);
     return;
   }
-  const scale = Math.max(viewW / vw, viewH / vh);
+  const vw = introVideo.videoWidth || 1280;
+  const vh = introVideo.videoHeight || 720;
+  const scale = Math.min(box.width / vw, box.height / vh);
   const dw = vw * scale;
   const dh = vh * scale;
-  ctx.save();
-  ctx.filter = "blur(18px) brightness(0.72)";
-  ctx.drawImage(introVideo, (viewW - dw) / 2, (viewH - dh) / 2, dw, dh);
-  ctx.restore();
+  paintEdgeFill(canvas, introVideo, viewW, viewH, "#1a100c", {
+    ox: box.left + (box.width - dw) / 2,
+    oy: box.top + (box.height - dh) / 2,
+    dw,
+    dh,
+  });
 }
 
 function introUsesContain() {
-  return window.innerHeight > window.innerWidth || isMobileLandscape();
+  const view = visibleViewport();
+  return view.height > view.width || isMobileLandscape();
 }
 
 function layoutIntro() {
-  const portrait = window.innerHeight > window.innerWidth;
+  const view = visibleViewport();
+  const portrait = view.height > view.width;
   const contain = introUsesContain();
   intro.classList.toggle("portrait", portrait);
   intro.classList.toggle("contain", contain);
+  coverShell(intro);
   if (!contain) {
     introVideo.style.width = "";
     introVideo.style.height = "";
@@ -529,16 +617,17 @@ function layoutIntro() {
     introVideo.style.transform = "";
     return;
   }
+  const box = layoutBox(intro);
   const vw = introVideo.videoWidth || 1280;
   const vh = introVideo.videoHeight || 720;
-  const scale = Math.min(window.innerWidth / vw, window.innerHeight / vh);
+  const scale = Math.min(box.width / vw, box.height / vh);
   const w = vw * scale;
   const h = vh * scale;
   introVideo.style.position = "absolute";
   introVideo.style.width = w + "px";
   introVideo.style.height = h + "px";
-  introVideo.style.left = (window.innerWidth - w) / 2 + "px";
-  introVideo.style.top = (window.innerHeight - h) / 2 + "px";
+  introVideo.style.left = box.left + (box.width - w) / 2 + "px";
+  introVideo.style.top = box.top + (box.height - h) / 2 + "px";
   introVideo.style.transform = "none";
   paintIntroFill();
 }
@@ -728,7 +817,10 @@ function extractTomb999() {
     for (let x = 0; x < rw; x++) {
       const i = (y * rw + x) * 4;
       const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      const alpha = lum >= 168 ? 1 : lum <= 128 ? 0 : (lum - 128) / 40;
+      const alpha = lum >= 176 ? 1 : lum <= 148 ? 0 : (lum - 148) / 28;
+      d[i] = 246;
+      d[i + 1] = 240;
+      d[i + 2] = 230;
       d[i + 3] = Math.round(alpha * 255);
       if (alpha > 0.18) {
         found = true;
@@ -749,7 +841,19 @@ function extractTomb999() {
   const crop = document.createElement("canvas");
   crop.width = bw;
   crop.height = bh;
-  crop.getContext("2d").drawImage(src, rx + x, ry + y, bw, bh, 0, 0, bw, bh);
+  const cctx = crop.getContext("2d");
+  cctx.drawImage(src, rx + x, ry + y, bw, bh, 0, 0, bw, bh);
+  const cleaned = cctx.getImageData(0, 0, bw, bh);
+  const px = cleaned.data;
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 18) {
+      px[i] = 0;
+      px[i + 1] = 0;
+      px[i + 2] = 0;
+      px[i + 3] = 0;
+    }
+  }
+  cctx.putImageData(cleaned, 0, 0);
   return { canvas: crop, box: { x: rx + x, y: ry + y, w: bw, h: bh } };
 }
 
@@ -915,6 +1019,8 @@ async function bridgeIntroToTomb() {
   const coverEl = document.createElement("img");
   coverEl.className = "bridge-glyph bridge-cover";
   coverEl.alt = "";
+  coverEl.style.opacity = "0";
+  coverEl.style.background = "transparent";
   const startFrame = {
     left: videoBox.left,
     top: videoBox.top,
@@ -944,7 +1050,6 @@ async function bridgeIntroToTomb() {
     document.body.appendChild(frameEl);
     document.body.appendChild(coverEl);
     document.body.appendChild(cupEl);
-    document.body.appendChild(carvedEl);
     await Promise.all([waitForImage(frameEl), waitForImage(cupEl), waitForImage(carvedEl), waitForImage(coverEl)]);
     introVideo.style.transition = "none";
     introVideo.style.opacity = "0";
@@ -962,21 +1067,11 @@ async function bridgeIntroToTomb() {
       const p = Math.min(1, (now - t0) / dur);
       const e = p * p * (3 - 2 * p);
       if (cup && cover) {
-        const box = {
-          left: glyphStart.left + (end.left - glyphStart.left) * e,
-          top: glyphStart.top + (end.top - glyphStart.top) * e,
-          width: glyphStart.width + (end.width - glyphStart.width) * e,
-          height: glyphStart.height + (end.height - glyphStart.height) * e,
-        };
-        fitGlyph(cupEl, box, cup.box.w, cup.box.h);
-        fitGlyph(carvedEl, box, carved ? carved.box.w : cup.box.w, carved ? carved.box.h : cup.box.h);
-        const lean = -12 * Math.min(1, p / 0.7);
-        const morph = Math.max(0, Math.min(1, (p - 0.28) / 0.62));
-        cupEl.style.transform = "skewX(" + lean + "deg)";
-        carvedEl.style.transform = "skewX(" + (lean * (1 - morph)) + "deg)";
-        cupEl.style.opacity = String(1 - morph);
-        carvedEl.style.opacity = String(morph);
-        coverEl.style.opacity = "1";
+        fitGlyph(cupEl, glyphStart, cup.box.w, cup.box.h);
+        const fade = Math.max(0, Math.min(1, (p - 0.42) / 0.5));
+        cupEl.style.transform = "";
+        cupEl.style.opacity = String(1 - fade);
+        coverEl.style.opacity = "0";
       }
       if (p < 1) window.setTimeout(() => tick(performance.now()), 33);
       else resolve();
@@ -986,13 +1081,6 @@ async function bridgeIntroToTomb() {
   frameEl.remove();
   if (cup && cover) {
     cupEl.style.opacity = "0";
-    carvedEl.style.transform = "";
-    placeGlyph(carvedEl, end);
-    carvedEl.style.transition = "opacity 420ms ease";
-    carvedEl.style.opacity = "0";
-    coverEl.style.transition = "opacity 420ms ease";
-    coverEl.style.opacity = "0";
-    await wait(440);
     coverEl.remove();
     cupEl.remove();
     carvedEl.remove();
@@ -1498,20 +1586,52 @@ function placeFinaleVideo(video, box) {
   video.style.height = box.dh + "px";
 }
 
+function paintFinaleFill(map) {
+  const canvas = $("#finale-fill");
+  if (!canvas || !finale.classList.contains("contain")) {
+    if (canvas) canvas.style.display = "none";
+    return;
+  }
+  canvas.style.display = "block";
+  const box = layoutBox(finale);
+  const legoOn = legoVideo.classList.contains("show") && legoVideo.readyState >= 2;
+  const source = legoOn ? legoVideo : lanternVideo;
+  if (!source || source.readyState < 2) {
+    paintEdgeFill(canvas, null, box.shellW, box.shellH, "#070b14", null);
+    return;
+  }
+  const srcW = source.videoWidth || (legoOn ? 1280 : LANTERN.w);
+  const srcH = source.videoHeight || (legoOn ? 720 : LANTERN.h);
+  const inner = containMap(srcW, srcH, map.dw, map.dh);
+  paintEdgeFill(canvas, source, box.shellW, box.shellH, "#070b14", {
+    ox: map.ox + inner.ox,
+    oy: map.oy + inner.oy,
+    dw: inner.dw,
+    dh: inner.dh,
+  });
+}
+
 function layoutFinale() {
   const mobileLand = isMobileLandscape();
   finale.classList.toggle("contain", mobileLand);
+  coverShell(finale);
   let scale;
   let ox;
   let oy;
   if (mobileLand) {
-    const map = containMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+    const box = layoutBox(finale);
+    const map = containMap(LANTERN.w, LANTERN.h, box.width, box.height);
+    map.ox += box.left;
+    map.oy += box.top;
     scale = map.scale;
     ox = map.ox;
     oy = map.oy;
     placeFinaleVideo(lanternVideo, map);
-    const lego = containMap(1280, 720, map.dw, map.dh);
+    const legoW = legoVideo.videoWidth || 1280;
+    const legoH = legoVideo.videoHeight || 720;
+    const lego = containMap(legoW, legoH, map.dw, map.dh);
     placeFinaleVideo(legoVideo, { dw: lego.dw, dh: lego.dh, ox: map.ox + lego.ox, oy: map.oy + lego.oy });
+    paintFinaleFill(map);
   } else {
     const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
     scale = map.scale * FINALE_CROP;
@@ -1521,6 +1641,7 @@ function layoutFinale() {
     oy = (window.innerHeight - dh) / 2;
     placeFinaleVideo(lanternVideo, null);
     placeFinaleVideo(legoVideo, null);
+    paintFinaleFill(null);
   }
   const cx = ox + LANTERN.cx * scale;
   const cy = oy + LANTERN.cy * scale;
@@ -1634,6 +1755,7 @@ async function startFinale() {
   lanternVideo.volume = 0;
   legoVideo.loop = true;
   layoutFinale();
+  requestAnimationFrame(() => layoutFinale());
   lanternVideo.currentTime = 0;
   requestAnimationFrame(() => finale.classList.add("open"));
   lanternCarry.play(risingLanterns);
@@ -1756,6 +1878,9 @@ function syncRotatePrompt() {
 function refreshViewport() {
   syncMobileClasses();
   syncRotatePrompt();
+  coverShell($("#gate"));
+  coverShell($("#puzzle"));
+  coverShell(tribute);
   if (!intro.classList.contains("hidden")) layoutIntro();
   if (!tomb.classList.contains("hidden")) {
     layoutScene();
@@ -1768,6 +1893,13 @@ function refreshViewport() {
   if (!$("#pass-modal").classList.contains("hidden") && passImg.dataset.land !== (isMobileLandscape() ? "1" : "0")) {
     openPass();
   }
+}
+
+function scheduleViewportRefresh() {
+  refreshViewport();
+  window.setTimeout(refreshViewport, 80);
+  window.setTimeout(refreshViewport, 240);
+  window.setTimeout(refreshViewport, 520);
 }
 
 $("#rotate-enter").addEventListener("click", async () => {
@@ -1906,9 +2038,23 @@ $("#shards").addEventListener("pointerout", (e) => {
   if (shard) shard.classList.remove("near");
 });
 
-window.addEventListener("resize", refreshViewport);
-window.addEventListener("orientationchange", () => window.setTimeout(refreshViewport, 80));
-if (window.visualViewport) window.visualViewport.addEventListener("resize", refreshViewport);
+window.addEventListener("resize", scheduleViewportRefresh);
+window.addEventListener("orientationchange", scheduleViewportRefresh);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener("resize", scheduleViewportRefresh);
+  window.visualViewport.addEventListener("scroll", scheduleViewportRefresh);
+}
+["loadedmetadata", "loadeddata", "playing"].forEach((eventName) => {
+  lanternVideo.addEventListener(eventName, () => {
+    if (!finale.classList.contains("hidden")) layoutFinale();
+  });
+  legoVideo.addEventListener(eventName, () => {
+    if (!finale.classList.contains("hidden")) layoutFinale();
+  });
+  introVideo.addEventListener(eventName, () => {
+    if (!intro.classList.contains("hidden")) layoutIntro();
+  });
+});
 
 $("#volume").value = String(Math.round(state.volume * 100));
 audio.setVolume(state.volume);

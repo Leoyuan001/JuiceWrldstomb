@@ -1,5 +1,18 @@
+export function visibleViewport() {
+  const vv = window.visualViewport;
+  const width = Math.round((vv && vv.width) || window.innerWidth || document.documentElement.clientWidth || 1);
+  const height = Math.round((vv && vv.height) || window.innerHeight || document.documentElement.clientHeight || 1);
+  return {
+    width: Math.max(1, width),
+    height: Math.max(1, height),
+    left: vv ? vv.offsetLeft || 0 : 0,
+    top: vv ? vv.offsetTop || 0 : 0,
+  };
+}
+
 export function isPortraitViewport() {
-  return window.innerHeight > window.innerWidth;
+  const view = visibleViewport();
+  return view.height > view.width;
 }
 
 export function isMobileDevice() {

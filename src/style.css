@@ -8,7 +8,7 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; height: 100dvh; overflow: hidden; background: #1a100c; color: var(--ink); font-family: var(--sans); }
+html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #1a100c; color: var(--ink); font-family: var(--sans); }
 button, input { font: inherit; }
 img, video { max-width: 100%; }
 .bridge-glyph, .album-rise { max-width: none; }
@@ -143,6 +143,9 @@ img, video { max-width: 100%; }
   z-index: 56;
   pointer-events: none;
   object-fit: fill;
+  background: transparent;
+  box-shadow: none;
+  filter: none;
 }
 .bridge-glyph.bridge-cover { z-index: 54; }
 .bridge-glyph.bridge-frame { z-index: 55; }
@@ -494,6 +497,15 @@ img, video { max-width: 100%; }
   opacity: 0;
   overflow: hidden;
   transition: opacity 1100ms ease;
+}
+.finale-fill {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: none;
+  pointer-events: none;
+  z-index: 0;
 }
 .finale.open { opacity: 1; }
 .finale-video {
@@ -939,7 +951,28 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
 html.needs-rotate,
 html.needs-rotate body { overflow: hidden; }
 
+html.mobile-land,
+html.mobile-land body,
+html.mobile-land #app {
+  width: 100%;
+  width: 100dvw;
+  max-width: none;
+  min-height: 100dvh;
+}
+html.mobile-land .gate,
+html.mobile-land .intro,
+html.mobile-land .tomb,
+html.mobile-land .tribute,
+html.mobile-land .finale,
+html.mobile-land .puzzle {
+  left: 0;
+  right: 0;
+  width: 100%;
+  width: 100dvw;
+  max-width: none;
+}
 html.mobile-land .intro-fill { display: block; }
+html.mobile-land .finale-fill { display: block; }
 html.mobile-land .intro-video {
   position: absolute;
   object-fit: contain;
@@ -957,6 +990,14 @@ html.mobile-land .lego-video {
   object-fit: contain;
   transform: none;
   background: transparent;
+  max-width: none;
+  max-height: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%);
+}
+html.mobile-land .intro-video {
+  max-width: none;
+  max-height: none;
 }
 html.mobile-land .finale { background: #070b14; }
 
@@ -1016,12 +1057,13 @@ html.mobile-land .volume { width: 58px; }
 html.mobile-land .songs-toggle { padding: 6px 10px; font-size: 12px; }
 html.mobile-land .bottom-ui {
   padding:
-    8px
+    4px
     max(12px, env(safe-area-inset-right))
-    max(8px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-bottom))
     max(12px, env(safe-area-inset-left));
 }
-html.mobile-land .hint, html.mobile-land .now-playing { font-size: 12px; }
+html.mobile-land .hint, html.mobile-land .now-playing { font-size: 12px; line-height: 1.25; }
+html.mobile-land .now-playing { margin-bottom: 3px; }
 html.mobile-land .tomb .mic-hit,
 html.mobile-land .tomb .mail-hit,
 html.mobile-land .tomb .shard.interactive,
@@ -1033,6 +1075,13 @@ html.mobile-land .tomb-art {
   opacity: 0;
   -webkit-mask-image: none;
   mask-image: none;
+}
+html.mobile-land .scene-back { display: none; }
+html.mobile-land .scene-fill {
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
 }
 html.mobile-land .intro-video,
 html.mobile-land .bridge-frame {

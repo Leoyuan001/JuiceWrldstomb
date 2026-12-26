@@ -45,19 +45,20 @@ export function layoutPortraitScene(sc, viewW, viewH) {
   return { scale, dw, dh, ox, oy, box: requiredSceneBox(sc) };
 }
 
-export function layoutMobileLandscapeScene(sc, viewW, viewH) {
+export function layoutMobileLandscapeScene(sc, viewW, viewH, bottomReserve) {
   const box = requiredSceneBox(sc);
-  let scale = viewH / sc.h;
+  const hintBand = Math.max(bottomReserve || 0, Math.min(34, Math.max(24, viewH * 0.085)));
+  const usableH = Math.max(200, viewH - hintBand);
+  let scale = usableH / sc.h;
   if (sc.w * scale > viewW) scale = viewW / sc.w;
   const dw = sc.w * scale;
   const dh = sc.h * scale;
   let ox = (viewW - dw) / 2;
-  let oy = (viewH - dh) / 2;
-  const hintBand = Math.min(34, Math.max(24, viewH * 0.085));
+  let oy = Math.max(0, (usableH - dh) / 2);
   const stoneBottom = oy + box.b * dh;
-  if (stoneBottom > viewH - hintBand) oy -= stoneBottom - (viewH - hintBand);
+  if (stoneBottom > usableH) oy -= stoneBottom - usableH;
   const lanternTop = oy + 0.16 * dh;
-  if (lanternTop < 8) oy += 8 - lanternTop;
+  if (lanternTop < 6) oy += 6 - lanternTop;
   if (dw >= viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
   else ox = (viewW - dw) / 2;
   return { scale, dw, dh, ox, oy, box };
