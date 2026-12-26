@@ -1,7 +1,13 @@
 import { guessCountryFromTimezone } from "./countries.js";
 
-const API = "https://juicewrldstomb-api.leoyuan001.workers.dev";
+const DEFAULT_API = "https://juicewrldstomb-api.leoyuan001.workers.dev";
 const LOCAL_KEY = "juicewrldstomb-local-lights";
+const VISITOR_KEY = "juicewrldstomb-visitor";
+let API = DEFAULT_API;
+
+export function setApiBase(url) {
+  if (url && /^https?:\/\//.test(url)) API = url.replace(/\/$/, "");
+}
 
 function isLocalHost() {
   return /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -58,6 +64,32 @@ export async function getStats() {
   } catch {
     if (isLocalHost()) return localStats();
     return { total: 0, countryCount: 0, countries: [], detectedCountry: null, offline: true };
+  }
+}
+
+function visitorId() {
+  try {
+    const saved = localStorage.getItem(VISITOR_KEY);
+    if (saved && /^[0-9a-f-]{36}$/i.test(saved)) return saved;
+  } catch {}
+  const id = crypto.randomUUID();
+  try { localStorage.setItem(VISITOR_KEY, id); } catch {}
+  return id;
+}
+
+export async function claimVigil({ skip = false } = {}) {
+  if (skip) return { ok: false, skipped: true, number: null };
+  try {
+    const data = await fetchJson("/api/vigil", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visitorId: visitorId() }),
+    });
+    const number = Number(data && data.number);
+    if (data && data.ok && Number.isFinite(number) && number > 0) return { ok: true, number };
+    return { ok: false, offline: true, number: null };
+  } catch {
+    return { ok: false, offline: true, number: null };
   }
 }
 

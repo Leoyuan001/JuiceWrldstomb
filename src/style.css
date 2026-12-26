@@ -8,16 +8,18 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+html, body { margin: 0; height: 100%; height: 100dvh; overflow: hidden; background: #1a100c; color: var(--ink); font-family: var(--sans); }
 button, input { font: inherit; }
 img, video { max-width: 100%; }
 .bridge-glyph, .album-rise { max-width: none; }
 .hidden { display: none !important; }
 
-#app { min-height: 100%; }
+#app { min-height: 100%; min-height: 100dvh; height: 100%; height: 100dvh; }
 
 .gate {
   min-height: 100dvh;
+  height: 100dvh;
+  overflow: auto;
   display: grid;
   place-items: center;
   padding: 32px 20px;
@@ -27,6 +29,16 @@ img, video { max-width: 100%; }
   position: relative;
 }
 .gate-inner { text-align: center; max-width: 28rem; }
+.gate-logo {
+  display: block;
+  width: min(292px, 74vw);
+  height: auto;
+  margin: 0 auto 18px;
+  padding: 12px 18px;
+  background: #efeae0;
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
 .gate-kicker { letter-spacing: 0.28em; font-size: 12px; color: var(--muted); margin: 0 0 12px; }
 .gate-999 {
   margin: 0;
@@ -80,15 +92,30 @@ img, video { max-width: 100%; }
 .intro, .tribute, .finale {
   position: fixed;
   inset: 0;
-  background: #050403;
-  z-index: 40;
-}
-.intro-video, .tribute-video {
   width: 100%;
   height: 100%;
+  height: 100dvh;
+  background: #1a100c;
+  z-index: 40;
+}
+.intro-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  background: #1a100c;
+}
+.tribute-video {
+  width: auto;
+  height: auto;
+  max-width: min(86vw, 400px);
+  max-height: min(70dvh, 680px);
   object-fit: contain;
   object-position: center;
-  background: #050403;
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
 }
 .intro.leaving { opacity: 0; transition: opacity 1s ease; }
 .intro.bridging { background: transparent; }
@@ -123,22 +150,27 @@ img, video { max-width: 100%; }
   z-index: 2;
 }
 
-.tomb { position: relative; min-height: 100dvh; overflow: hidden; background: #0b0908; }
+.tomb { position: relative; min-height: 100dvh; height: 100dvh; overflow: hidden; background: #3a2216; }
 .scene { position: absolute; inset: 0; }
-.scene-back {
+.scene-fill {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 62% 42%;
-  filter: blur(18px) brightness(0.62) saturate(0.9);
-  transform: scale(1.08);
-  opacity: 0;
+  display: block;
   pointer-events: none;
 }
-.scene-back.show { opacity: 1; }
 .stage { position: absolute; overflow: visible; }
+.tomb.tribute-open .scene-fill,
+.tomb.tribute-open .stage {
+  filter: blur(8px) brightness(0.92) saturate(0.95);
+  transition: filter 700ms ease;
+}
+.tomb.tribute-open .topbar,
+.tomb.tribute-open .bottom-ui {
+  opacity: 0.28;
+  transition: opacity 500ms ease;
+}
 .tomb-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; user-select: none; }
 
 .shards { position: absolute; inset: 0; pointer-events: none; }
@@ -250,7 +282,26 @@ img, video { max-width: 100%; }
   z-index: 5;
   background: linear-gradient(rgba(8,6,5,0.45), transparent);
 }
-.brand-999 { font-family: var(--serif); color: #fff; font-size: 22px; letter-spacing: 0.12em; }
+.brand { display: flex; align-items: center; min-width: 0; }
+.brand-logo, .brand-mark {
+  display: block;
+  background: #efeae0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+.brand-logo {
+  height: 34px;
+  width: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+.brand-mark {
+  display: none;
+  width: 34px;
+  height: 34px;
+  padding: 4px;
+  border-radius: 10px;
+  object-fit: contain;
+}
 .topbar-actions { display: flex; gap: 8px; align-items: center; }
 .audio-ctl { display: flex; gap: 8px; align-items: center; }
 .icon-btn { width: 40px; height: 40px; padding: 0; }
@@ -274,6 +325,7 @@ img, video { max-width: 100%; }
   z-index: 36;
   overflow: auto;
   min-height: 100dvh;
+  height: 100dvh;
   padding: 16px 16px 28px;
   background:
     radial-gradient(900px 420px at 50% 0%, rgba(120, 78, 42, 0.18), transparent 55%),
@@ -360,27 +412,39 @@ img, video { max-width: 100%; }
 
 .tribute {
   z-index: 50;
+  display: grid;
+  place-items: center;
   background: transparent;
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease;
+  pointer-events: none;
 }
-.tribute.open { opacity: 1; }
-.tribute-video { background: #030303; }
+.tribute.open { opacity: 1; pointer-events: auto; cursor: pointer; }
+.tribute-video {
+  pointer-events: auto;
+  cursor: default;
+  background: transparent;
+}
+.tribute-video::-webkit-media-controls,
+.tribute-video::-webkit-media-controls-enclosure {
+  display: none !important;
+}
 .scene-veil {
   position: absolute;
   inset: 0;
   z-index: 4;
   pointer-events: none;
-  background: #030303;
+  background: rgba(18, 10, 8, 0.12);
   opacity: 0;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease;
 }
-.scene-veil.show { opacity: 0.88; }
+.scene-veil.show { opacity: 1; }
 
 .finale {
   z-index: 45;
-  background: #020308;
+  background: #120c09;
   opacity: 0;
+  overflow: hidden;
   transition: opacity 1100ms ease;
 }
 .finale.open { opacity: 1; }
@@ -391,10 +455,19 @@ img, video { max-width: 100%; }
   height: 100%;
   object-fit: cover;
   background: #020308;
+  transform: scale(1.06);
+  transform-origin: center center;
 }
 .lantern-video { z-index: 1; }
-.lego-video {
+.earth-limb-cover {
+  position: absolute;
+  inset: 0;
   z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+}
+.lego-video {
+  z-index: 3;
   opacity: 0;
   transition: opacity 1.6s ease;
   object-fit: cover;
@@ -409,16 +482,18 @@ img, video { max-width: 100%; }
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 3;
+  z-index: 4;
   opacity: 0;
   transition: opacity 1.4s ease;
   pointer-events: auto;
+  background: transparent;
+  touch-action: none;
 }
 .earth.show { opacity: 1; }
 .finale-ui {
   position: absolute;
   inset: 0;
-  z-index: 4;
+  z-index: 5;
   pointer-events: none;
   padding: 16px;
 }
@@ -585,47 +660,19 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
 }
 
 .lanterns { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
-.sky-lantern {
+.lantern-canvas {
   position: absolute;
-  width: 34px;
-  height: 50px;
-  margin-left: -17px;
-  margin-top: -50px;
-  opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 500ms ease, transform 700ms ease;
-}
-.sky-lantern.lit { opacity: 1; transform: translateY(0); }
-.sky-lantern.rise { transform: translateY(-46vh); opacity: 1; transition: transform 1600ms ease, opacity 1600ms ease; }
-.sky-lantern i {
-  position: relative;
-  display: block;
+  inset: 0;
   width: 100%;
   height: 100%;
-  border-radius: 46% 46% 34% 34% / 30% 30% 18% 18%;
-  background:
-    radial-gradient(circle at 50% 62%, rgba(255, 236, 186, 0.98), rgba(242, 164, 72, 0.92) 42%, rgba(176, 78, 28, 0.78) 72%, rgba(92, 38, 16, 0.35) 100%);
-  box-shadow: 0 0 18px rgba(255, 196, 110, 0.9), 0 0 36px rgba(255, 150, 60, 0.42);
+  display: block;
+  pointer-events: none;
 }
-.sky-lantern i::before {
-  content: "";
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 10%;
-  height: 18%;
-  border-radius: 50%;
-  background: rgba(255, 248, 220, 0.28);
-}
-.sky-lantern i::after {
-  content: "";
-  position: absolute;
-  left: 30%;
-  right: 30%;
-  bottom: -5px;
-  height: 7px;
-  border-radius: 0 0 40% 40%;
-  background: rgba(72, 34, 16, 0.55);
+.lantern-carry {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  pointer-events: none;
 }
 
 .stage.camera {
@@ -643,19 +690,59 @@ body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
   transition: opacity 700ms ease;
 }
 
-@media (max-width: 760px) {
-  .puzzle { padding: 10px 12px 16px; }
-  .puzzle-title { font-size: 24px; margin: 4px 0; }
-  .puzzle-lead { font-size: 13px; margin-bottom: 8px; }
-  .album-tabs { margin-bottom: 8px; }
-  .album-tab { padding: 5px 9px; font-size: 12px; }
-  .puzzle-layout { grid-template-columns: 1fr; gap: 10px; }
-  .tray-wrap { order: -1; }
-  .board { aspect-ratio: 4 / 3; max-width: min(100%, 42vh); margin: 0 auto; }
-  .tray { grid-template-columns: repeat(3, minmax(72px, 1fr)); gap: 28px 22px; }
-  .piece { min-height: 64px; }
-  .volume { width: 64px; }
-  .rank-panel { top: auto; bottom: 86px; right: 12px; left: 12px; width: auto; max-height: 28vh; }
-  .finale-status { max-width: calc(100vw - 32px); }
-  .finale-actions { left: 12px; right: 12px; }
+.songs-toggle { padding: 8px 12px; font-size: 13px; }
+.song-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: end center;
+  padding: 16px 12px calc(16px + env(safe-area-inset-bottom));
+  background: rgba(8, 6, 5, 0.42);
 }
+.song-panel-card {
+  width: min(420px, 100%);
+  max-height: min(78dvh, 560px);
+  overflow: auto;
+  padding: 16px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(16, 12, 10, 0.96);
+  color: var(--ink);
+}
+.song-panel-title { margin: 0 0 10px; font-family: var(--serif); font-size: 22px; }
+.song-list { display: grid; gap: 8px; }
+.song-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.song-row.locked { opacity: 0.48; }
+.song-row.playing { border-color: rgba(255, 255, 255, 0.42); }
+.song-pick {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
+}
+.song-pick:disabled { cursor: default; }
+.song-name { display: block; color: #fff; }
+.song-album { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+.song-switch {
+  min-width: 52px;
+  border: 1px solid var(--line);
+  background: rgba(12, 9, 8, 0.45);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.song-switch:disabled { cursor: default; }
+.song-panel-close, #song-panel-close { margin-top: 12px; }

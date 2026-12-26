@@ -2,9 +2,11 @@ import { LANGS, detectLang, saveLang, t } from "./i18n.js";
 import { ALBUMS, createAudioEngine } from "./audio.js";
 import { createPuzzle, puzzleGrid } from "./puzzle.js";
 import { createEarth } from "./earth.js";
-import { lightCountry } from "./api.js";
+import { claimVigil, getStats, lightCountry, setApiBase } from "./api.js";
 import { countryName, guessCountryFromTimezone } from "./countries.js";
 import { renderVigilPass } from "./pass.js";
+import { createLanternCarry, createLanternField } from "./lanterns.js";
+import { layoutCoverScene, paintCoverScene } from "./scene.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SAVE_KEY = "juicewrldstomb-v4";
@@ -14,6 +16,7 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const params = new URLSearchParams(location.search);
 const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const skipLight = params.get("nolight") === "1";
+if (localPreview && params.get("api")) setApiBase(params.get("api"));
 
 const TOMB_SCENE = {
   src: BASE + "assets/tomb-dusk-wide.jpg",
@@ -31,11 +34,6 @@ const TOMB_SCENE = {
   ],
 };
 
-const SCENES = {
-  land: TOMB_SCENE,
-  port: TOMB_SCENE,
-};
-
 const LANTERN = { w: 1920, h: 1056, cx: 943.7, cy: 1983.5, r: 1366.5 };
 
 function freshState() {
@@ -46,18 +44,28 @@ function freshState() {
     placed: ALBUMS.map(() => Array(n).fill(false)),
     done: [false, false, false, false],
     unlocked: null,
+    playingSong: null,
+    songOn: false,
     muted: false,
     volume: 0.7,
     pieceCount: n,
     sealFlipped: false,
     lanternsGathered: false,
     passIssued: false,
+    passNumber: null,
   };
 }
 function loadState() {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
-    if (raw && Array.isArray(raw.done)) return { ...freshState(), ...raw };
+    if (raw && Array.isArray(raw.done)) {
+      const next = { ...freshState(), ...raw };
+      if (raw.songOn === undefined) {
+        next.songOn = !!next.unlocked;
+        next.playingSong = next.unlocked;
+      }
+      return next;
+    }
   } catch {}
   return freshState();
 }
@@ -65,9 +73,14 @@ function loadState() {
 let lang = detectLang();
 let state = loadState();
 if (localPreview && params.get("unlockAll") === "1") {
+  const alreadyUnlocked = state.done.every(Boolean);
   state.done = [true, true, true, true];
   state.placed = ALBUMS.map(() => Array(state.placed[0].length).fill(true));
   state.unlocked = "fd";
+  if (!alreadyUnlocked) {
+    state.playingSong = "fd";
+    state.songOn = true;
+  }
 }
 
 const audio = createAudioEngine();
@@ -87,7 +100,7 @@ const tombArt = $("#tomb-art");
 const hint = $("#hint");
 const nowPlaying = $("#now-playing");
 
-let sceneKey = "land";
+let tributeClosing = false;
 let introLeaving = false;
 let leaveTimer = 0;
 let finaleStarted = false;
@@ -145,6 +158,13 @@ function refreshCopy() {
   $("#pass-download").textContent = T("passSave");
   $("#pass-img").alt = T("passAlt");
   $("#finale-back").textContent = T("finaleBack");
+  $$(".songs-toggle").forEach((btn) => {
+    btn.textContent = T("songs");
+    btn.setAttribute("aria-label", T("songsTitle"));
+  });
+  $("#song-panel-title").textContent = T("songsTitle");
+  $("#song-panel-close").textContent = T("songClose");
+  renderSongControls();
   $("#rank-title").textContent = T("ranking");
   tombArt.alt = T("tombAlt");
   $("#mic-hit").setAttribute("aria-label", T("micAria"));
@@ -167,9 +187,19 @@ function updateHint() {
   else hint.textContent = T("hintShard");
 }
 
+function albumUnlocked(id) {
+  const index = ALBUMS.findIndex((album) => album.id === id);
+  return index >= 0 && !!state.done[index];
+}
+
 function updateNowPlaying() {
-  const album = ALBUMS.find((a) => a.id === (audio.current || state.unlocked));
-  if (!album) {
+  const album = state.songOn ? ALBUMS.find((a) => a.id === state.playingSong) : null;
+  if (!album || !albumUnlocked(album.id)) {
+    if (state.done.some(Boolean)) {
+      nowPlaying.classList.remove("hidden");
+      nowPlaying.textContent = T("songsIdle");
+      return;
+    }
     nowPlaying.classList.add("hidden");
     return;
   }
@@ -177,42 +207,93 @@ function updateNowPlaying() {
   nowPlaying.textContent = T("nowPlaying", { song: album.song, album: album.album }) + " — " + T("signature", { album: album.album });
 }
 
-function layoutScene() {
-  const portrait = window.innerHeight > window.innerWidth;
-  sceneKey = portrait ? "port" : "land";
-  const sc = SCENES[sceneKey];
-  tombArt.src = sc.src;
+function syncSongPlayback() {
+  if (state.songOn && state.playingSong && albumUnlocked(state.playingSong)) audio.playAlbum(state.playingSong);
+  else audio.stop();
+  updateNowPlaying();
+  renderSongControls();
+}
+
+function setSong(id, on) {
+  if (!albumUnlocked(id)) return;
+  if (on) {
+    state.playingSong = id;
+    state.songOn = true;
+  } else if (state.playingSong === id || !state.playingSong) {
+    state.songOn = false;
+  }
+  save();
+  syncSongPlayback();
+}
+
+function renderSongControls() {
+  const list = $("#song-list");
+  if (!list) return;
+  list.innerHTML = "";
+  ALBUMS.forEach((album, index) => {
+    const unlocked = !!state.done[index];
+    const playing = unlocked && state.songOn && state.playingSong === album.id;
+    const row = document.createElement("div");
+    row.className = "song-row" + (unlocked ? "" : " locked") + (playing ? " playing" : "");
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "song-pick";
+    pick.disabled = !unlocked;
+    pick.innerHTML = `<span class="song-name"></span><span class="song-album"></span>`;
+    pick.querySelector(".song-name").textContent = album.song;
+    pick.querySelector(".song-album").textContent = unlocked ? T("songSignature", { album: album.album }) : T("songLocked") + " · " + T("songSignature", { album: album.album });
+    pick.addEventListener("click", () => setSong(album.id, true));
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "song-switch";
+    toggle.disabled = !unlocked;
+    toggle.textContent = !unlocked ? T("songLocked") : playing ? T("songOff") : T("songPlay");
+    toggle.setAttribute("aria-label", (playing ? T("songOff") : T("songPlay")) + " · " + album.song);
+    toggle.addEventListener("click", () => setSong(album.id, !playing));
+    row.appendChild(pick);
+    row.appendChild(toggle);
+    list.appendChild(row);
+  });
+}
+
+function openSongPanel() {
+  renderSongControls();
+  const panel = $("#song-panel");
+  panel.classList.remove("hidden");
+  panel.setAttribute("aria-hidden", "false");
+  $$(".songs-toggle").forEach((btn) => btn.setAttribute("aria-expanded", "true"));
+}
+
+function closeSongPanel() {
+  const panel = $("#song-panel");
+  panel.classList.add("hidden");
+  panel.setAttribute("aria-hidden", "true");
+  $$(".songs-toggle").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
+}
+
+function paintSceneFill() {
+  const canvas = $("#scene-fill");
   const viewW = window.innerWidth;
   const viewH = window.innerHeight;
-  let scale = Math.max(viewW / sc.w, viewH / sc.h);
-  if (portrait) {
-    // Same wide tomb as desktop. Fit the inscription, mic, and ground shards in the tall screen.
-    const left = Math.min(sc.mic.x, sc.tomb.x, sc.mail.x) - 0.04;
-    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w, sc.mail.x + sc.mail.w) + 0.05;
-    const span = right - left;
-    scale = (viewW * 0.92) / (sc.w * span);
-  }
-  const dw = sc.w * scale;
-  const dh = sc.h * scale;
-  let ox = (viewW - dw) / 2;
-  let oy = (viewH - dh) / 2;
-  if (portrait) {
-    const left = Math.min(sc.mic.x, sc.tomb.x, sc.mail.x) - 0.04;
-    const right = Math.max(sc.mic.x + sc.mic.w, sc.tomb.x + sc.tomb.w, sc.mail.x + sc.mail.w) + 0.05;
-    ox = viewW * 0.5 - dw * ((left + right) / 2);
-    if (dw > viewW) ox = Math.min(0, Math.max(viewW - dw, ox));
-    else ox = (viewW - dw) / 2;
-    oy = dh >= viewH ? (viewH - dh) * 0.28 : Math.max(viewH * 0.08, (viewH - dh) * 0.34);
-  }
+  const layout = layoutCoverScene(TOMB_SCENE, viewW, viewH);
+  paintCoverScene(canvas, tombArt, layout, viewW, viewH);
+}
+
+function layoutScene() {
+  const sc = TOMB_SCENE;
+  if (tombArt.getAttribute("src") !== sc.src) tombArt.src = sc.src;
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const placed = layoutCoverScene(sc, viewW, viewH);
+  const dw = placed.dw;
+  const dh = placed.dh;
+  const ox = placed.ox;
+  const oy = placed.oy;
   stage.style.left = ox + "px";
   stage.style.top = oy + "px";
   stage.style.width = dw + "px";
   stage.style.height = dh + "px";
-  const back = $("#scene-back");
-  if (back) {
-    back.src = sc.src;
-    back.classList.toggle("show", portrait);
-  }
+  if (tombArt.complete && tombArt.naturalWidth) paintSceneFill();
 
   const place = (el, box) => {
     el.style.left = box.x * 100 + "%";
@@ -279,7 +360,8 @@ function videoContentRect(video) {
   const r = video.getBoundingClientRect();
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
-  const scale = Math.min(r.width / vw, r.height / vh);
+  const contain = getComputedStyle(video).objectFit === "contain";
+  const scale = contain ? Math.min(r.width / vw, r.height / vh) : Math.max(r.width / vw, r.height / vh);
   const dw = vw * scale;
   const dh = vh * scale;
   return { left: r.left + (r.width - dw) / 2, top: r.top + (r.height - dh) / 2, width: dw, height: dh, scale };
@@ -740,17 +822,19 @@ function showTomb() {
   tribute.classList.remove("open");
   finale.classList.add("hidden");
   finale.classList.remove("open");
-  tomb.classList.remove("hidden", "rising");
+  tomb.classList.remove("hidden", "rising", "tribute-open");
   $("#scene-veil").classList.remove("show");
   stage.style.transform = "";
   stage.classList.remove("camera");
   layoutScene();
   restoreLanterns();
+  lanternField.resize();
+  prepareTributeClip();
   updateHint();
   updateNowPlaying();
   audio.startAmbience();
   audio.fadeAmbience(1, 800);
-  if (state.unlocked) audio.playAlbum(state.unlocked);
+  syncSongPlayback();
   if (allDone() && intro.classList.contains("hidden")) maybeGatherLanterns();
 }
 
@@ -871,51 +955,97 @@ async function closePuzzle() {
   if (allDone()) maybeGatherLanterns();
 }
 
+function armTributeAudio() {
+  tributeVideo.muted = !!state.muted;
+  tributeVideo.defaultMuted = !!state.muted;
+  tributeVideo.volume = state.muted ? 0 : 1;
+  tributeVideo.playsInline = true;
+}
+
+function prepareTributeClip() {
+  const src = BASE + "assets/official-tribute.mp4";
+  if (tributeVideo.getAttribute("src") !== src) tributeVideo.src = src;
+  tributeVideo.preload = "auto";
+  tributeVideo.controls = false;
+  tributeVideo.removeAttribute("controls");
+  armTributeAudio();
+}
+
 async function playTribute() {
   audio.duck();
   audio.fadeAmbience(0.15, 700);
+  tomb.classList.add("tribute-open");
   $("#scene-veil").classList.add("show");
-  await wait(700);
   tribute.classList.remove("hidden");
   tribute.setAttribute("aria-hidden", "false");
-  if (!tributeVideo.src) tributeVideo.src = BASE + "assets/official-tribute.mp4";
-  tributeVideo.currentTime = 0;
+  prepareTributeClip();
+  try { tributeVideo.currentTime = 0; } catch {}
+  const playNow = tributeVideo.play();
   requestAnimationFrame(() => tribute.classList.add("open"));
-  try { await tributeVideo.play(); } catch { endTribute(); }
+  try {
+    await playNow;
+  } catch {
+    try {
+      await waitForImage(tombArt);
+      armTributeAudio();
+      await tributeVideo.play();
+    } catch {
+      endTribute();
+    }
+  }
 }
 
 async function endTribute() {
+  if (tributeClosing || tribute.classList.contains("hidden")) return;
+  tributeClosing = true;
   tributeVideo.pause();
   tribute.classList.remove("open");
-  await wait(900);
+  await wait(280);
   tribute.classList.add("hidden");
   tribute.setAttribute("aria-hidden", "true");
+  tomb.classList.remove("tribute-open");
   $("#scene-veil").classList.remove("show");
   audio.unduck();
   audio.fadeAmbience(1, 800);
+  tributeClosing = false;
+}
+
+function tributeContainsPoint(x, y) {
+  const r = tributeVideo.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 }
 
 const LANTERN_SPOTS = [
-  [0.80, 0.40], [0.86, 0.32], [0.74, 0.34], [0.91, 0.42],
-  [0.77, 0.46], [0.84, 0.24], [0.93, 0.30], [0.70, 0.28],
-  [0.88, 0.20], [0.72, 0.40], [0.95, 0.38], [0.82, 0.48],
+  { x: 0.80, y: 0.40, depth: 0.92, scale: 1.18 },
+  { x: 0.86, y: 0.32, depth: 0.58, scale: 0.86 },
+  { x: 0.74, y: 0.34, depth: 0.74, scale: 1.02 },
+  { x: 0.91, y: 0.42, depth: 0.8, scale: 1.08 },
+  { x: 0.77, y: 0.46, depth: 1.0, scale: 1.28 },
+  { x: 0.84, y: 0.24, depth: 0.42, scale: 0.7 },
+  { x: 0.93, y: 0.30, depth: 0.5, scale: 0.76 },
+  { x: 0.70, y: 0.28, depth: 0.38, scale: 0.64 },
+  { x: 0.88, y: 0.20, depth: 0.34, scale: 0.58 },
+  { x: 0.72, y: 0.40, depth: 0.66, scale: 0.94 },
+  { x: 0.95, y: 0.38, depth: 0.7, scale: 0.9 },
+  { x: 0.82, y: 0.48, depth: 0.96, scale: 1.22 },
 ];
 
-function spawnLantern(x, y, lit = true) {
-  const el = document.createElement("div");
-  el.className = "sky-lantern" + (lit ? " lit" : "");
-  el.style.left = x * 100 + "%";
-  el.style.top = y * 100 + "%";
-  el.innerHTML = "<i></i>";
-  $("#lanterns").appendChild(el);
-  return el;
+const lanternField = createLanternField($("#lanterns"));
+const lanternCarry = createLanternCarry();
+
+function spawnLantern(x, y, lit = true, extra = {}) {
+  lanternField.resize();
+  return lanternField.add(x, y, { lit, ...extra });
 }
 
 function restoreLanterns() {
-  const root = $("#lanterns");
-  root.innerHTML = "";
-  if (state.sealFlipped) spawnLantern(0.845, 0.36, true);
-  if (state.lanternsGathered) LANTERN_SPOTS.forEach(([x, y]) => spawnLantern(x, y, true));
+  lanternField.clear();
+  lanternField.resize();
+  if (state.sealFlipped) spawnLantern(0.845, 0.36, true, { depth: 0.78, scale: 1.04, seed: 3 });
+  if (state.lanternsGathered) {
+    LANTERN_SPOTS.forEach((spot, i) => spawnLantern(spot.x, spot.y, true, { ...spot, seed: i + 11 }));
+  }
+  if (lanternField.count) lanternField.start();
 }
 
 async function maybeGatherLanterns() {
@@ -925,10 +1055,11 @@ async function maybeGatherLanterns() {
   tomb.classList.add("complete");
   updateHint();
   await wait(700);
-  for (const [x, y] of LANTERN_SPOTS) {
-    const el = spawnLantern(x, y, false);
-    await wait(33);
-    el.classList.add("lit");
+  lanternField.clear();
+  lanternField.resize();
+  if (state.sealFlipped) spawnLantern(0.845, 0.36, true, { depth: 0.78, scale: 1.04, seed: 3 });
+  for (const [i, spot] of LANTERN_SPOTS.entries()) {
+    spawnLantern(spot.x, spot.y, false, { ...spot, seed: i + 11 });
     await wait(380);
   }
   state.lanternsGathered = true;
@@ -959,7 +1090,7 @@ function letterFromMailbox() {
 }
 
 function openLetter() {
-  if (state.sealFlipped && state.passIssued) {
+  if (state.passIssued) {
     openPass();
     return;
   }
@@ -1021,8 +1152,9 @@ async function flipSeal() {
   await wait(700);
   const card = $("#letter-card");
   const stageBox = stage.getBoundingClientRect();
-  const targetX = stageBox.left + stageBox.width * 0.845;
-  const targetY = stageBox.top + stageBox.height * 0.36;
+  const lanternSpot = lanternAnchor(0.845, 0.36);
+  const targetX = stageBox.left + stageBox.width * lanternSpot.x;
+  const targetY = stageBox.top + stageBox.height * lanternSpot.y;
   const cardBox = card.getBoundingClientRect();
   const dx = targetX - (cardBox.left + cardBox.width / 2);
   const dy = targetY - (cardBox.top + cardBox.height / 2);
@@ -1106,16 +1238,68 @@ function coverMap(srcW, srcH, dstW, dstH) {
   return { scale, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
 }
 
+const FINALE_CROP = 1.06;
+
 function layoutFinale() {
   const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
-  const cx = map.ox + LANTERN.cx * map.scale;
-  const cy = map.oy + LANTERN.cy * map.scale;
-  const r = LANTERN.r * map.scale;
-  const mask = `radial-gradient(circle ${r}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, r - 2)}px, #000 ${r + 16}px)`;
-  legoVideo.style.webkitMaskImage = mask;
-  legoVideo.style.maskImage = mask;
+  const scale = map.scale * FINALE_CROP;
+  const dw = LANTERN.w * scale;
+  const dh = LANTERN.h * scale;
+  const ox = (window.innerWidth - dw) / 2;
+  const oy = (window.innerHeight - dh) / 2;
+  const cx = ox + LANTERN.cx * scale;
+  const cy = oy + LANTERN.cy * scale;
+  const r = LANTERN.r * scale;
+  finaleHorizon = { cx, cy, r };
+  const cover = $("#earth-limb-cover");
+  cover.style.background = `radial-gradient(circle ${r + 28}px at ${cx}px ${cy}px, #070b14 0, #070b14 ${Math.max(0, r + 6)}px, transparent ${r + 42}px)`;
   earth.setHorizon({ cx, cy, r });
   earth.resize();
+  syncEarthLimbCover();
+}
+
+let finaleHorizon = null;
+
+function applyFinaleMask(zoom) {
+  if (!finaleHorizon) return;
+  const { cx, cy, r } = finaleHorizon;
+  const hole = r * (1 - Math.min(1, Math.max(0, zoom) * 1.45));
+  const mask = hole < 2
+    ? "none"
+    : `radial-gradient(circle ${hole}px at ${cx}px ${cy}px, transparent 0, transparent ${Math.max(0, hole - 2)}px, #000 ${hole + 16}px)`;
+  legoVideo.style.webkitMaskImage = mask;
+  legoVideo.style.maskImage = mask;
+}
+
+function syncEarthLimbCover() {
+  const cover = $("#earth-limb-cover");
+  if (!cover) return;
+  const zoom = typeof earth.getZoom === "function" ? earth.getZoom() : 0;
+  cover.style.opacity = String(Math.min(1, Math.max(0, zoom) * 1.55));
+  applyFinaleMask(zoom);
+}
+
+let limbCoverRaf = 0;
+function startLimbCoverLoop() {
+  if (limbCoverRaf) return;
+  const tick = () => {
+    if (finale.classList.contains("hidden")) {
+      limbCoverRaf = 0;
+      syncEarthLimbCover();
+      return;
+    }
+    syncEarthLimbCover();
+    limbCoverRaf = requestAnimationFrame(tick);
+  };
+  limbCoverRaf = requestAnimationFrame(tick);
+}
+
+function stopLimbCoverLoop() {
+  if (limbCoverRaf) cancelAnimationFrame(limbCoverRaf);
+  limbCoverRaf = 0;
+  const cover = $("#earth-limb-cover");
+  if (cover) cover.style.opacity = "0";
+  applyFinaleMask(0);
 }
 
 function fadeMedia(el, to, ms = 900) {
@@ -1132,8 +1316,8 @@ function fadeMedia(el, to, ms = 900) {
 function applyVideoMute() {
   lanternVideo.muted = state.muted;
   legoVideo.muted = state.muted;
-  tributeVideo.muted = state.muted;
   introVideo.muted = state.muted;
+  armTributeAudio();
 }
 
 function finaleStatus(live) {
@@ -1154,10 +1338,13 @@ async function startFinale() {
   finaleStarted = true;
   audio.duck();
   audio.fadeAmbience(0, 1200);
-  $$(".sky-lantern").forEach((el) => el.classList.add("rise"));
+  earth.load();
+  const risingLanterns = lanternField.snapshot();
+  lanternField.rise();
   tomb.classList.add("rising");
-  await wait(1500);
+  await wait(700);
   finale.classList.remove("hidden");
+  startLimbCoverLoop();
   $("#finale-ui").classList.add("hidden");
   legoVideo.classList.remove("show");
   $("#earth").classList.remove("show");
@@ -1172,11 +1359,12 @@ async function startFinale() {
   layoutFinale();
   lanternVideo.currentTime = 0;
   requestAnimationFrame(() => finale.classList.add("open"));
-  lanternVideo.style.transition = "opacity 1200ms ease";
+  lanternCarry.play(risingLanterns);
+  lanternVideo.style.transition = "opacity 1400ms ease";
   try { await lanternVideo.play(); } catch { revealEarth(); }
   lanternVideo.style.opacity = "1";
   fadeMedia(lanternVideo, state.muted ? 0 : state.volume, 1200);
-  await wait(1200);
+  await wait(1400);
   tomb.classList.add("hidden");
   tomb.classList.remove("rising");
 }
@@ -1191,6 +1379,8 @@ async function revealEarth() {
   fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
   await wait(700);
   $("#earth").classList.add("show");
+  await earth.load();
+  layoutFinale();
   earth.start();
   const live = await lightCountry({ skip: skipLight });
   earth.setBeacons((live.countries || []).map((c) => ({ code: c.code, count: c.count })));
@@ -1207,12 +1397,33 @@ async function revealEarth() {
   save();
 }
 
+async function ensurePassNumber() {
+  if (skipLight) return state.passNumber || null;
+  const claimed = await claimVigil({ skip: false });
+  if (claimed && claimed.ok && claimed.number) {
+    state.passNumber = claimed.number;
+    save();
+    return claimed.number;
+  }
+  return state.passNumber || null;
+}
+
 async function openPass() {
   const now = new Date();
+  const number = await ensurePassNumber();
+  let country = (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang);
+  let countryLights = state.finale && state.finale.countryLights != null ? state.finale.countryLights : null;
+  if (countryLights == null) {
+    const stats = await getStats();
+    const code = stats.detectedCountry || guessCountryFromTimezone();
+    country = countryName(code, lang);
+    const row = (stats.countries || []).find((c) => c.code === code);
+    countryLights = stats.offline ? null : (row ? row.count : 0);
+  }
   const blob = await renderVigilPass({
-    number: (state.finale && state.finale.number) || 1,
-    country: (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang),
-    countryLights: (state.finale && state.finale.countryLights) || 0,
+    number,
+    country,
+    countryLights: countryLights == null ? "—" : countryLights,
     date: now.toLocaleDateString(lang),
     time: now.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }),
     stamps: state.done,
@@ -1234,8 +1445,10 @@ const puzzle = createPuzzle({
   base: BASE,
   onAlbumComplete(i) {
     state.unlocked = ALBUMS[i].id;
+    state.playingSong = ALBUMS[i].id;
+    state.songOn = true;
     save();
-    audio.playAlbum(ALBUMS[i].id);
+    syncSongPlayback();
   },
   onAllComplete() {
     state.unlocked = state.unlocked || "fd";
@@ -1267,6 +1480,18 @@ $("#mic-hit").addEventListener("click", playTribute);
 $("#mail-hit").addEventListener("click", openLetter);
 tributeVideo.addEventListener("ended", endTribute);
 tributeVideo.addEventListener("error", endTribute);
+tributeVideo.addEventListener("click", (e) => e.stopPropagation());
+tributeVideo.addEventListener("pointerdown", (e) => e.stopPropagation());
+tribute.addEventListener("click", (e) => {
+  if (!tribute.classList.contains("open")) return;
+  if (tributeContainsPoint(e.clientX, e.clientY)) return;
+  endTribute();
+});
+$$(".songs-toggle").forEach((btn) => btn.addEventListener("click", openSongPanel));
+$("#song-panel-close").addEventListener("click", closeSongPanel);
+$("#song-panel").addEventListener("click", (e) => {
+  if (e.target === $("#song-panel")) closeSongPanel();
+});
 $("#letter-layer").addEventListener("click", (e) => {
   if (e.target === $("#letter-layer") && state.sealFlipped) closeLetter();
 });
@@ -1301,7 +1526,10 @@ lanternVideo.addEventListener("timeupdate", () => {
     lanternVideo.style.opacity = "1";
     $("#earth").classList.add("show");
     layoutFinale();
-    earth.start();
+    earth.load().then(() => {
+      layoutFinale();
+      earth.start();
+    });
   }
 });
 lanternVideo.addEventListener("ended", revealEarth);
@@ -1314,9 +1542,11 @@ $("#finale-back").addEventListener("click", () => {
   legoVideo.pause();
   legoVideo.classList.remove("show");
   earth.stop();
+  stopLimbCoverLoop();
   finale.classList.remove("open");
   finale.classList.add("hidden");
   lanternVideo.style.opacity = "1";
+  lanternCarry.stop();
   showTomb();
   audio.unduck();
 });
@@ -1325,6 +1555,9 @@ $("#audio-toggle").addEventListener("click", () => {
   state.muted = !state.muted;
   audio.setMuted(state.muted);
   applyVideoMute();
+  if (!tribute.classList.contains("hidden") && !state.muted) {
+    tributeVideo.play().catch(() => {});
+  }
   if (!state.muted && !finale.classList.contains("hidden") && legoVideo.classList.contains("show")) {
     legoVideo.volume = state.volume;
   }
@@ -1340,6 +1573,7 @@ $("#volume").addEventListener("input", () => {
   save();
 });
 
+tombArt.addEventListener("load", () => paintSceneFill());
 bindHover($("#mic-hit"));
 bindHover($("#mail-hit"));
 bindHover($("#tomb-hit"));
@@ -1362,6 +1596,7 @@ window.addEventListener("resize", () => {
   if (!tomb.classList.contains("hidden")) {
     layoutScene();
     restoreLanterns();
+    lanternField.resize();
   }
   if (!finale.classList.contains("hidden")) layoutFinale();
   if (!puzzleEl.classList.contains("hidden")) puzzle.render();
@@ -1371,6 +1606,7 @@ $("#volume").value = String(Math.round(state.volume * 100));
 audio.setVolume(state.volume);
 audio.setMuted(state.muted);
 applyVideoMute();
+prepareTributeClip();
 applyLang();
 
 if (localPreview && params.get("skipIntro") === "1") {
