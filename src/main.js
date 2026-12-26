@@ -4,73 +4,14 @@ import { createPuzzle, puzzleGrid } from "./puzzle.js";
 import { createEarth } from "./earth.js";
 import { claimVigil, getStats, lightCountry, setApiBase } from "./api.js";
 import { countryName, guessCountryFromTimezone } from "./countries.js";
-import { renderVigilPass, renderVigilPassLandscape } from "./pass.js";
+import { renderVigilPass } from "./pass.js";
 import { createLanternCarry, createLanternField } from "./lanterns.js";
-import { layoutCoverScene, layoutMobileLandscapeScene, layoutPortraitScene, paintExtendedScene, paintSeamlessScene } from "./scene.js";
-import { armInlineVideo, isMobileDevice, isMobileLandscape, isMobilePortrait, syncMobileClasses, tryLockLandscape, visibleViewport } from "./mobile.js";
+import { layoutCoverScene, paintCoverScene } from "./scene.js";
 
 const BASE = import.meta.env.BASE_URL || "/";
 const SAVE_KEY = "juicewrldstomb-v4";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-
-function bleedViewport() {
-  const view = visibleViewport();
-  const width = Math.max(view.width, window.innerWidth || 0, document.documentElement.clientWidth || 0);
-  const height = Math.max(view.height, window.innerHeight || 0, document.documentElement.clientHeight || 0);
-  return {
-    width: Math.max(1, Math.round(width)),
-    height: Math.max(1, Math.round(height)),
-    left: 0,
-    top: 0,
-    view,
-  };
-}
-
-function clearShellBox(el) {
-  if (!el) return;
-  el.style.left = "";
-  el.style.top = "";
-  el.style.right = "";
-  el.style.bottom = "";
-  el.style.width = "";
-  el.style.height = "";
-}
-
-function coverShell(el) {
-  if (!el) return;
-  if (!isMobileDevice()) {
-    clearShellBox(el);
-    return;
-  }
-  const box = bleedViewport();
-  el.style.position = el === tomb ? "relative" : "fixed";
-  el.style.left = "0px";
-  el.style.top = "0px";
-  el.style.right = "auto";
-  el.style.bottom = "auto";
-  el.style.width = box.width + "px";
-  el.style.height = box.height + "px";
-}
-
-function layoutBox(el) {
-  const rect = el.getBoundingClientRect();
-  const bleed = bleedViewport();
-  const view = bleed.view;
-  const shellW = Math.max(1, Math.round(rect.width || el.clientWidth || bleed.width));
-  const shellH = Math.max(1, Math.round(rect.height || el.clientHeight || bleed.height));
-  const width = Math.max(1, Math.round(Math.min(shellW, view.width || shellW)));
-  const height = Math.max(1, Math.round(Math.min(shellH, view.height || shellH)));
-  const left = Math.max(0, view.left || 0);
-  const top = Math.max(0, view.top || 0);
-  return { width, height, left, top, shellW, shellH };
-}
-
-function captionReserve() {
-  const ui = document.querySelector(".bottom-ui");
-  const measured = ui ? Math.ceil(ui.getBoundingClientRect().height) : 0;
-  return Math.max(54, measured + 8);
-}
 
 const params = new URLSearchParams(location.search);
 const localPreview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -91,11 +32,6 @@ const TOMB_SCENE = {
     { src: "assets/shard-stone-b.webp", x: 0.575, y: 0.872, w: 0.058, r: 28 },
     { src: "assets/shard-stone-d.webp", x: 0.642, y: 0.828, w: 0.054, r: -24 },
   ],
-};
-
-const SCENES = {
-  land: TOMB_SCENE,
-  port: TOMB_SCENE,
 };
 
 const LANTERN = { w: 1920, h: 1056, cx: 943.7, cy: 1983.5, r: 1366.5 };
@@ -164,9 +100,6 @@ const tombArt = $("#tomb-art");
 const hint = $("#hint");
 const nowPlaying = $("#now-playing");
 
-let sceneKey = "land";
-let lastPlaced = null;
-let introFillTimer = 0;
 let tributeClosing = false;
 let introLeaving = false;
 let leaveTimer = 0;
@@ -212,10 +145,6 @@ function applyLang() {
 
 function refreshCopy() {
   $("#enter").textContent = T("enter");
-  $("#rotate-title").textContent = T("rotateTitle");
-  $("#rotate-body").textContent = T("rotateBody");
-  $("#rotate-enter").textContent = T("rotateEnter");
-  $("#rotate-prompt").setAttribute("aria-label", T("rotateTitle"));
   $(".gate-kicker").textContent = T("gateKicker");
   $(".gate-sub").textContent = T("gateSub");
   $(".gate-note").textContent = T("gateNote");
@@ -344,91 +273,18 @@ function closeSongPanel() {
 
 function paintSceneFill() {
   const canvas = $("#scene-fill");
-  const sc = SCENES[sceneKey] || TOMB_SCENE;
-  const mobileLand = tomb.classList.contains("mobile-land");
-  const box = mobileLand ? layoutBox(tomb) : { width: window.innerWidth, height: window.innerHeight, shellW: window.innerWidth, shellH: window.innerHeight };
-  const viewW = mobileLand ? box.shellW : box.width;
-  const viewH = mobileLand ? box.shellH : box.height;
-  const layout = lastPlaced || (sceneKey === "port" ? layoutPortraitScene(sc, viewW, viewH) : layoutCoverScene(sc, viewW, viewH));
-  if (mobileLand) paintSeamlessScene(canvas, tombArt, layout, viewW, viewH);
-  else paintExtendedScene(canvas, tombArt, layout, viewW, viewH);
-}
-
-function screenBoxToStage(box, placed) {
-  return {
-    x: (box.left - placed.ox) / placed.dw,
-    y: (box.top - placed.oy) / placed.dh,
-    w: box.width / placed.dw,
-    h: box.height / placed.dh,
-  };
-}
-
-function portraitPropLayout(sc, placed, viewW, viewH) {
-  const tombBox = {
-    left: placed.ox + sc.tomb.x * placed.dw,
-    top: placed.oy + sc.tomb.y * placed.dh,
-    width: sc.tomb.w * placed.dw,
-    height: sc.tomb.h * placed.dh,
-  };
-  const micW = Math.max(46, Math.min(62, viewW * 0.15));
-  const micH = Math.max(78, micW * 2.4);
-  const mailW = Math.max(68, Math.min(96, viewW * 0.24));
-  const mailH = Math.max(72, mailW * 0.92);
-  const mic = {
-    left: Math.max(8, tombBox.left - micW - 4),
-    top: tombBox.top + tombBox.height - micH + 8,
-    width: micW,
-    height: micH,
-  };
-  const mail = {
-    left: Math.min(viewW - mailW - 8, tombBox.left + tombBox.width + 2),
-    top: tombBox.top + tombBox.height - mailH + 10,
-    width: mailW,
-    height: mailH,
-  };
-  if (mail.left < tombBox.left + tombBox.width * 0.72) {
-    mail.left = Math.min(viewW - mailW - 8, tombBox.left + tombBox.width * 0.72);
-  }
-  const shardW = Math.max(52, Math.min(78, viewW * 0.18));
-  const shardTop = Math.min(viewH - 168, Math.max(tombBox.top + tombBox.height + 10, viewH * 0.62));
-  const shard = {
-    left: viewW * 0.5 - shardW / 2,
-    top: shardTop,
-    width: shardW,
-    height: shardW * 0.82,
-  };
-  return {
-    tomb: screenBoxToStage(tombBox, placed),
-    mic: screenBoxToStage(mic, placed),
-    mail: screenBoxToStage(mail, placed),
-    shard: screenBoxToStage(shard, placed),
-    shardScreen: shard,
-  };
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const layout = layoutCoverScene(TOMB_SCENE, viewW, viewH);
+  paintCoverScene(canvas, tombArt, layout, viewW, viewH);
 }
 
 function layoutScene() {
-  const portrait = visibleViewport().height > visibleViewport().width;
-  const mobileLand = isMobileLandscape();
-  sceneKey = portrait ? "port" : "land";
-  const sc = SCENES[sceneKey];
+  const sc = TOMB_SCENE;
   if (tombArt.getAttribute("src") !== sc.src) tombArt.src = sc.src;
-  coverShell(tomb);
-  const box = mobileLand ? layoutBox(tomb) : { width: window.innerWidth, height: window.innerHeight, left: 0, top: 0, shellW: window.innerWidth, shellH: window.innerHeight };
-  const viewW = mobileLand ? box.shellW : box.width;
-  const viewH = mobileLand ? box.shellH : box.height;
-  const placed = portrait
-    ? layoutPortraitScene(sc, viewW, viewH)
-    : mobileLand
-      ? layoutMobileLandscapeScene(sc, box.width, box.height, captionReserve())
-      : layoutCoverScene(sc, viewW, viewH);
-  if (mobileLand) {
-    placed.ox += box.left;
-    placed.oy += box.top;
-  }
-  lastPlaced = placed;
-  tomb.classList.toggle("portrait", portrait);
-  tomb.classList.toggle("mobile-land", mobileLand);
-  const props = portrait ? portraitPropLayout(sc, placed, viewW, viewH) : null;
+  const viewW = window.innerWidth;
+  const viewH = window.innerHeight;
+  const placed = layoutCoverScene(sc, viewW, viewH);
   const dw = placed.dw;
   const dh = placed.dh;
   const ox = placed.ox;
@@ -437,35 +293,7 @@ function layoutScene() {
   stage.style.top = oy + "px";
   stage.style.width = dw + "px";
   stage.style.height = dh + "px";
-  tomb.classList.toggle("extend-y", oy > 1 || oy + dh < viewH - 1);
-  tomb.classList.toggle("extend-x", ox > 1 || ox + dw < viewW - 1);
-  const lanternRoot = $("#lanterns");
-  if (mobileLand) {
-    lanternRoot.style.inset = "auto";
-    lanternRoot.style.left = -ox + "px";
-    lanternRoot.style.top = -oy + "px";
-    lanternRoot.style.right = "auto";
-    lanternRoot.style.bottom = "auto";
-    lanternRoot.style.width = viewW + "px";
-    lanternRoot.style.height = viewH + "px";
-    lanternRoot.dataset.artWidth = String(dw);
-  } else {
-    lanternRoot.style.inset = "";
-    lanternRoot.style.left = "";
-    lanternRoot.style.top = "";
-    lanternRoot.style.right = "";
-    lanternRoot.style.bottom = "";
-    lanternRoot.style.width = "";
-    lanternRoot.style.height = "";
-    delete lanternRoot.dataset.artWidth;
-  }
-  const back = $("#scene-back");
-  if (back) {
-    back.src = sc.src;
-    back.classList.remove("show");
-  }
   if (tombArt.complete && tombArt.naturalWidth) paintSceneFill();
-  lanternField.resize();
 
   const place = (el, box) => {
     el.style.left = box.x * 100 + "%";
@@ -473,18 +301,17 @@ function layoutScene() {
     el.style.width = box.w * 100 + "%";
     el.style.height = box.h * 100 + "%";
   };
-  place($("#tomb-hit"), props ? props.tomb : sc.tomb);
-  place($("#mic-hit"), props ? props.mic : sc.mic);
-  place($("#mail-hit"), props ? props.mail : sc.mail);
+  place($("#tomb-hit"), sc.tomb);
+  place($("#mic-hit"), sc.mic);
+  place($("#mail-hit"), sc.mail);
   $("#mic-img").src = BASE + "assets/mic-stand.webp";
   $("#mail-img").src = BASE + "assets/mailbox.webp";
-  const tombBox = props ? props.tomb : sc.tomb;
-  stage.style.setProperty("--tomb-x", (tombBox.x + tombBox.w / 2) * 100 + "%");
-  stage.style.setProperty("--tomb-y", (tombBox.y + tombBox.h / 2) * 100 + "%");
+  stage.style.setProperty("--tomb-x", (sc.tomb.x + sc.tomb.w / 2) * 100 + "%");
+  stage.style.setProperty("--tomb-y", (sc.tomb.y + sc.tomb.h / 2) * 100 + "%");
 
   const shards = $("#shards");
   shards.innerHTML = "";
-  sc.shards.forEach((sh, index) => {
+  sc.shards.forEach((sh) => {
     const el = document.createElement(sh.interactive ? "button" : "div");
     el.className = "shard" + (sh.interactive ? " interactive" : "");
     if (sh.interactive) {
@@ -492,18 +319,9 @@ function layoutScene() {
       el.setAttribute("aria-label", T("shardAria"));
       el.addEventListener("click", openPuzzle);
     }
-    let box = sh;
-    if (props) {
-      const spread = (index - 2) * props.shard.w * 0.42;
-      box = {
-        x: props.shard.x + spread / placed.dw,
-        y: props.shard.y + (index % 2) * 0.012,
-        w: sh.interactive ? props.shard.w : props.shard.w * 0.62,
-      };
-    }
-    el.style.left = box.x * 100 + "%";
-    el.style.top = box.y * 100 + "%";
-    el.style.width = box.w * 100 + "%";
+    el.style.left = sh.x * 100 + "%";
+    el.style.top = sh.y * 100 + "%";
+    el.style.width = sh.w * 100 + "%";
     el.style.transform = `rotate(${sh.r}deg)`;
     const img = document.createElement("img");
     img.src = BASE + sh.src;
@@ -524,132 +342,13 @@ function wait(ms) {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
-function stopIntroFill() {
-  window.clearTimeout(introFillTimer);
-  introFillTimer = 0;
-}
-
-function paintEdgeFill(canvas, source, viewW, viewH, fill, frame) {
-  if (!canvas || !source) return;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(viewW * dpr));
-  canvas.height = Math.max(1, Math.round(viewH * dpr));
-  canvas.style.width = viewW + "px";
-  canvas.style.height = viewH + "px";
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = fill;
-  ctx.fillRect(0, 0, viewW, viewH);
-  const sw = source.videoWidth || source.naturalWidth || 0;
-  const sh = source.videoHeight || source.naturalHeight || 0;
-  if (!sw || !sh || !frame) return;
-  const { ox, oy, dw, dh } = frame;
-  ctx.drawImage(source, ox, oy, dw, dh);
-  const feather = 42;
-  if (ox > 0.5) {
-    ctx.save();
-    ctx.filter = "blur(18px)";
-    ctx.drawImage(source, 0, 0, Math.max(2, sw * 0.04), sh, -24, oy - 10, ox + feather + 36, dh + 20);
-    ctx.restore();
-  }
-  if (ox + dw < viewW - 0.5) {
-    ctx.save();
-    ctx.filter = "blur(18px)";
-    const edge = Math.max(2, sw * 0.04);
-    ctx.drawImage(source, sw - edge, 0, edge, sh, ox + dw - feather - 10, oy - 10, viewW - (ox + dw) + feather + 36, dh + 20);
-    ctx.restore();
-  }
-  if (oy > 0.5) {
-    ctx.save();
-    ctx.filter = "blur(16px)";
-    ctx.drawImage(source, 0, 0, sw, 1, ox - 8, -20, dw + 16, oy + feather + 28);
-    ctx.restore();
-  }
-  if (oy + dh < viewH - 0.5) {
-    ctx.save();
-    ctx.filter = "blur(16px)";
-    ctx.drawImage(source, 0, sh - 1, sw, 1, ox - 8, oy + dh - feather - 8, dw + 16, viewH - (oy + dh) + feather + 28);
-    ctx.restore();
-  }
-}
-
-function paintIntroFill() {
-  const canvas = $("#intro-fill");
-  if (!canvas || intro.classList.contains("hidden") || !(intro.classList.contains("portrait") || intro.classList.contains("contain"))) return;
-  const box = layoutBox(intro);
-  const viewW = box.shellW;
-  const viewH = box.shellH;
-  if (introVideo.readyState < 2) {
-    paintEdgeFill(canvas, null, viewW, viewH, "#1a100c", null);
-    return;
-  }
-  const vw = introVideo.videoWidth || 1280;
-  const vh = introVideo.videoHeight || 720;
-  const scale = Math.min(box.width / vw, box.height / vh);
-  const dw = vw * scale;
-  const dh = vh * scale;
-  paintEdgeFill(canvas, introVideo, viewW, viewH, "#1a100c", {
-    ox: box.left + (box.width - dw) / 2,
-    oy: box.top + (box.height - dh) / 2,
-    dw,
-    dh,
-  });
-}
-
-function introUsesContain() {
-  const view = visibleViewport();
-  return view.height > view.width || isMobileLandscape();
-}
-
-function layoutIntro() {
-  const view = visibleViewport();
-  const portrait = view.height > view.width;
-  const contain = introUsesContain();
-  intro.classList.toggle("portrait", portrait);
-  intro.classList.toggle("contain", contain);
-  coverShell(intro);
-  if (!contain) {
-    introVideo.style.width = "";
-    introVideo.style.height = "";
-    introVideo.style.left = "";
-    introVideo.style.top = "";
-    introVideo.style.position = "";
-    introVideo.style.transform = "";
-    return;
-  }
-  const box = layoutBox(intro);
-  const vw = introVideo.videoWidth || 1280;
-  const vh = introVideo.videoHeight || 720;
-  const scale = Math.min(box.width / vw, box.height / vh);
-  const w = vw * scale;
-  const h = vh * scale;
-  introVideo.style.position = "absolute";
-  introVideo.style.width = w + "px";
-  introVideo.style.height = h + "px";
-  introVideo.style.left = box.left + (box.width - w) / 2 + "px";
-  introVideo.style.top = box.top + (box.height - h) / 2 + "px";
-  introVideo.style.transform = "none";
-  paintIntroFill();
-}
-
-function startIntroFill() {
-  stopIntroFill();
-  const tick = () => {
-    if (intro.classList.contains("hidden")) return;
-    layoutIntro();
-    introFillTimer = window.setTimeout(tick, 33);
-  };
-  tick();
-}
-
 function finishIntro() {
   window.clearTimeout(leaveTimer);
-  stopIntroFill();
   introLeaving = false;
   $("#skip").classList.remove("hidden");
   introVideo.pause();
   intro.classList.add("hidden");
-  intro.classList.remove("leaving", "bridging", "portrait", "contain");
+  intro.classList.remove("leaving", "bridging");
   introVideo.style.opacity = "";
   intro.setAttribute("aria-hidden", "true");
   $("#bridge").classList.add("hidden");
@@ -661,7 +360,7 @@ function videoContentRect(video) {
   const r = video.getBoundingClientRect();
   const vw = video.videoWidth || 1280;
   const vh = video.videoHeight || 720;
-  const contain = intro.classList.contains("portrait") || intro.classList.contains("contain") || getComputedStyle(video).objectFit === "contain";
+  const contain = getComputedStyle(video).objectFit === "contain";
   const scale = contain ? Math.min(r.width / vw, r.height / vh) : Math.max(r.width / vw, r.height / vh);
   const dw = vw * scale;
   const dh = vh * scale;
@@ -817,10 +516,7 @@ function extractTomb999() {
     for (let x = 0; x < rw; x++) {
       const i = (y * rw + x) * 4;
       const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      const alpha = lum >= 176 ? 1 : lum <= 148 ? 0 : (lum - 148) / 28;
-      d[i] = 246;
-      d[i + 1] = 240;
-      d[i + 2] = 230;
+      const alpha = lum >= 168 ? 1 : lum <= 128 ? 0 : (lum - 128) / 40;
       d[i + 3] = Math.round(alpha * 255);
       if (alpha > 0.18) {
         found = true;
@@ -841,19 +537,7 @@ function extractTomb999() {
   const crop = document.createElement("canvas");
   crop.width = bw;
   crop.height = bh;
-  const cctx = crop.getContext("2d");
-  cctx.drawImage(src, rx + x, ry + y, bw, bh, 0, 0, bw, bh);
-  const cleaned = cctx.getImageData(0, 0, bw, bh);
-  const px = cleaned.data;
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] < 18) {
-      px[i] = 0;
-      px[i + 1] = 0;
-      px[i + 2] = 0;
-      px[i + 3] = 0;
-    }
-  }
-  cctx.putImageData(cleaned, 0, 0);
+  crop.getContext("2d").drawImage(src, rx + x, ry + y, bw, bh, 0, 0, bw, bh);
   return { canvas: crop, box: { x: rx + x, y: ry + y, w: bw, h: bh } };
 }
 
@@ -1019,8 +703,6 @@ async function bridgeIntroToTomb() {
   const coverEl = document.createElement("img");
   coverEl.className = "bridge-glyph bridge-cover";
   coverEl.alt = "";
-  coverEl.style.opacity = "0";
-  coverEl.style.background = "transparent";
   const startFrame = {
     left: videoBox.left,
     top: videoBox.top,
@@ -1050,6 +732,7 @@ async function bridgeIntroToTomb() {
     document.body.appendChild(frameEl);
     document.body.appendChild(coverEl);
     document.body.appendChild(cupEl);
+    document.body.appendChild(carvedEl);
     await Promise.all([waitForImage(frameEl), waitForImage(cupEl), waitForImage(carvedEl), waitForImage(coverEl)]);
     introVideo.style.transition = "none";
     introVideo.style.opacity = "0";
@@ -1067,11 +750,21 @@ async function bridgeIntroToTomb() {
       const p = Math.min(1, (now - t0) / dur);
       const e = p * p * (3 - 2 * p);
       if (cup && cover) {
-        fitGlyph(cupEl, glyphStart, cup.box.w, cup.box.h);
-        const fade = Math.max(0, Math.min(1, (p - 0.42) / 0.5));
-        cupEl.style.transform = "";
-        cupEl.style.opacity = String(1 - fade);
-        coverEl.style.opacity = "0";
+        const box = {
+          left: glyphStart.left + (end.left - glyphStart.left) * e,
+          top: glyphStart.top + (end.top - glyphStart.top) * e,
+          width: glyphStart.width + (end.width - glyphStart.width) * e,
+          height: glyphStart.height + (end.height - glyphStart.height) * e,
+        };
+        fitGlyph(cupEl, box, cup.box.w, cup.box.h);
+        fitGlyph(carvedEl, box, carved ? carved.box.w : cup.box.w, carved ? carved.box.h : cup.box.h);
+        const lean = -12 * Math.min(1, p / 0.7);
+        const morph = Math.max(0, Math.min(1, (p - 0.28) / 0.62));
+        cupEl.style.transform = "skewX(" + lean + "deg)";
+        carvedEl.style.transform = "skewX(" + (lean * (1 - morph)) + "deg)";
+        cupEl.style.opacity = String(1 - morph);
+        carvedEl.style.opacity = String(morph);
+        coverEl.style.opacity = "1";
       }
       if (p < 1) window.setTimeout(() => tick(performance.now()), 33);
       else resolve();
@@ -1081,6 +774,13 @@ async function bridgeIntroToTomb() {
   frameEl.remove();
   if (cup && cover) {
     cupEl.style.opacity = "0";
+    carvedEl.style.transform = "";
+    placeGlyph(carvedEl, end);
+    carvedEl.style.transition = "opacity 420ms ease";
+    carvedEl.style.opacity = "0";
+    coverEl.style.transition = "opacity 420ms ease";
+    coverEl.style.opacity = "0";
+    await wait(440);
     coverEl.remove();
     cupEl.remove();
     carvedEl.remove();
@@ -1109,12 +809,10 @@ function playIntro() {
   intro.setAttribute("aria-hidden", "false");
   introVideo.style.opacity = "1";
   introVideo.src = BASE + "assets/intro-anime.mp4";
-  armInlineVideo(introVideo);
   introVideo.currentTime = 0;
   introVideo.play().catch(() => {
     window.setTimeout(() => { if (introVideo.paused && !introLeaving) leaveIntro(); }, 1800);
   });
-  startIntroFill();
 }
 
 function showTomb() {
@@ -1261,7 +959,7 @@ function armTributeAudio() {
   tributeVideo.muted = !!state.muted;
   tributeVideo.defaultMuted = !!state.muted;
   tributeVideo.volume = state.muted ? 0 : 1;
-  armInlineVideo(tributeVideo);
+  tributeVideo.playsInline = true;
 }
 
 function prepareTributeClip() {
@@ -1335,31 +1033,9 @@ const LANTERN_SPOTS = [
 const lanternField = createLanternField($("#lanterns"));
 const lanternCarry = createLanternCarry();
 
-function lanternAnchor(x, y) {
-  if (!lastPlaced) return { x, y };
-  const viewW = window.innerWidth;
-  const viewH = window.innerHeight;
-  if (sceneKey === "port") {
-    const sx = viewW * (0.58 + (x - 0.7) * 0.7);
-    const sy = viewH * (0.22 + (y - 0.2) * 0.55);
-    return {
-      x: (sx - lastPlaced.ox) / lastPlaced.dw,
-      y: (sy - lastPlaced.oy) / lastPlaced.dh,
-    };
-  }
-  if (tomb.classList.contains("mobile-land")) {
-    return {
-      x: (lastPlaced.ox + x * lastPlaced.dw) / viewW,
-      y: (lastPlaced.oy + y * lastPlaced.dh) / viewH,
-    };
-  }
-  return { x, y };
-}
-
 function spawnLantern(x, y, lit = true, extra = {}) {
   lanternField.resize();
-  const spot = lanternAnchor(x, y);
-  return lanternField.add(spot.x, spot.y, { lit, ...extra });
+  return lanternField.add(x, y, { lit, ...extra });
 }
 
 function restoreLanterns() {
@@ -1562,101 +1238,15 @@ function coverMap(srcW, srcH, dstW, dstH) {
   return { scale, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
 }
 
-function containMap(srcW, srcH, dstW, dstH) {
-  const scale = Math.min(dstW / srcW, dstH / srcH);
-  const dw = srcW * scale;
-  const dh = srcH * scale;
-  return { scale, dw, dh, ox: (dstW - dw) / 2, oy: (dstH - dh) / 2 };
-}
-
 const FINALE_CROP = 1.06;
 
-function finaleFrame(video) {
-  const parent = video && video.parentElement;
-  return parent && parent.classList.contains("finale-frame") ? parent : video;
-}
-
-function placeFinaleVideo(video, box) {
-  const frame = finaleFrame(video);
-  if (!frame) return;
-  if (!box) {
-    frame.style.left = "";
-    frame.style.top = "";
-    frame.style.width = "";
-    frame.style.height = "";
-    if (video && video !== frame) {
-      video.style.left = "";
-      video.style.top = "";
-      video.style.width = "";
-      video.style.height = "";
-    }
-    return;
-  }
-  frame.style.left = box.ox + "px";
-  frame.style.top = box.oy + "px";
-  frame.style.width = box.dw + "px";
-  frame.style.height = box.dh + "px";
-  if (video && video !== frame) {
-    video.style.left = "0px";
-    video.style.top = "0px";
-    video.style.width = "100%";
-    video.style.height = "100%";
-  }
-}
-
-function paintFinaleFill() {
-  const canvas = $("#finale-fill");
-  if (!canvas || !finale.classList.contains("contain")) {
-    if (canvas) canvas.style.display = "none";
-    return;
-  }
-  canvas.style.display = "block";
-  const box = layoutBox(finale);
-  const viewW = box.shellW;
-  const viewH = box.shellH;
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  canvas.width = Math.max(1, Math.round(viewW * dpr));
-  canvas.height = Math.max(1, Math.round(viewH * dpr));
-  canvas.style.width = viewW + "px";
-  canvas.style.height = viewH + "px";
-  const ctx = canvas.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = "#070b14";
-  ctx.fillRect(0, 0, viewW, viewH);
-}
-
 function layoutFinale() {
-  const mobileLand = isMobileLandscape();
-  finale.classList.toggle("contain", mobileLand);
-  coverShell(finale);
-  let scale;
-  let ox;
-  let oy;
-  if (mobileLand) {
-    const box = layoutBox(finale);
-    const map = containMap(LANTERN.w, LANTERN.h, box.width, box.height);
-    map.ox += box.left;
-    map.oy += box.top;
-    scale = map.scale;
-    ox = map.ox;
-    oy = map.oy;
-    placeFinaleVideo(lanternVideo, map);
-    const legoW = legoVideo.videoWidth || 1280;
-    const legoH = legoVideo.videoHeight || 720;
-    const lego = containMap(legoW, legoH, map.dw, map.dh);
-    placeFinaleVideo(legoVideo, { dw: lego.dw, dh: lego.dh, ox: map.ox + lego.ox, oy: map.oy + lego.oy });
-    paintFinaleFill();
-  } else {
-    const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
-    scale = map.scale * FINALE_CROP;
-    const dw = LANTERN.w * scale;
-    const dh = LANTERN.h * scale;
-    ox = (window.innerWidth - dw) / 2;
-    oy = (window.innerHeight - dh) / 2;
-    placeFinaleVideo(lanternVideo, null);
-    placeFinaleVideo(legoVideo, null);
-    paintFinaleFill();
-  }
+  const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
+  const scale = map.scale * FINALE_CROP;
+  const dw = LANTERN.w * scale;
+  const dh = LANTERN.h * scale;
+  const ox = (window.innerWidth - dw) / 2;
+  const oy = (window.innerHeight - dh) / 2;
   const cx = ox + LANTERN.cx * scale;
   const cy = oy + LANTERN.cy * scale;
   const r = LANTERN.r * scale;
@@ -1761,15 +1351,12 @@ async function startFinale() {
   lanternVideo.style.opacity = "0";
   lanternVideo.src = BASE + "assets/lanterns-finale-v2.mp4";
   legoVideo.src = BASE + "assets/lego-landscape.mp4";
-  armInlineVideo(lanternVideo);
-  armInlineVideo(legoVideo);
   legoVideo.muted = state.muted;
   legoVideo.volume = 0;
   lanternVideo.muted = state.muted;
   lanternVideo.volume = 0;
   legoVideo.loop = true;
   layoutFinale();
-  requestAnimationFrame(() => layoutFinale());
   lanternVideo.currentTime = 0;
   requestAnimationFrame(() => finale.classList.add("open"));
   lanternCarry.play(risingLanterns);
@@ -1833,7 +1420,7 @@ async function openPass() {
     const row = (stats.countries || []).find((c) => c.code === code);
     countryLights = stats.offline ? null : (row ? row.count : 0);
   }
-  const passOpts = {
+  const blob = await renderVigilPass({
     number,
     country,
     countryLights: countryLights == null ? "—" : countryLights,
@@ -1842,12 +1429,9 @@ async function openPass() {
     stamps: state.done,
     text: T("pass"),
     tribute: (T("pass") && T("pass").quote) || "Long Live 999",
-  };
-  const landscapePass = isMobileLandscape();
-  const blob = landscapePass ? await renderVigilPassLandscape(passOpts) : await renderVigilPass(passOpts);
+  });
   const url = URL.createObjectURL(blob);
   $("#pass-img").src = url;
-  $("#pass-img").dataset.land = landscapePass ? "1" : "0";
   $("#pass-download").href = url;
   $("#pass-modal").classList.remove("hidden");
 }
@@ -1882,51 +1466,7 @@ $$("[data-lang-root] .lang-btn").forEach((btn) => {
   });
 });
 
-function syncRotatePrompt() {
-  const prompt = $("#rotate-prompt");
-  const show = isMobilePortrait();
-  prompt.classList.toggle("hidden", !show);
-  prompt.setAttribute("aria-hidden", show ? "false" : "true");
-}
-
-function refreshViewport() {
-  syncMobileClasses();
-  syncRotatePrompt();
-  coverShell($("#gate"));
-  coverShell($("#puzzle"));
-  coverShell(tribute);
-  if (!intro.classList.contains("hidden")) layoutIntro();
-  if (!tomb.classList.contains("hidden")) {
-    layoutScene();
-    restoreLanterns();
-    lanternField.resize();
-  }
-  if (!finale.classList.contains("hidden")) layoutFinale();
-  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
-  const passImg = $("#pass-img");
-  if (!$("#pass-modal").classList.contains("hidden") && passImg.dataset.land !== (isMobileLandscape() ? "1" : "0")) {
-    openPass();
-  }
-}
-
-function scheduleViewportRefresh() {
-  refreshViewport();
-  window.setTimeout(refreshViewport, 80);
-  window.setTimeout(refreshViewport, 240);
-  window.setTimeout(refreshViewport, 520);
-}
-
-$("#rotate-enter").addEventListener("click", async () => {
-  await tryLockLandscape();
-  syncRotatePrompt();
-});
-$("#enter").addEventListener("click", async () => {
-  if (isMobilePortrait()) {
-    await tryLockLandscape();
-    syncRotatePrompt();
-    return;
-  }
-  if (isMobileLandscape()) await tryLockLandscape();
+$("#enter").addEventListener("click", () => {
   audio.setVolume(state.volume);
   audio.setMuted(state.muted);
   playIntro();
@@ -2052,22 +1592,14 @@ $("#shards").addEventListener("pointerout", (e) => {
   if (shard) shard.classList.remove("near");
 });
 
-window.addEventListener("resize", scheduleViewportRefresh);
-window.addEventListener("orientationchange", scheduleViewportRefresh);
-if (window.visualViewport) {
-  window.visualViewport.addEventListener("resize", scheduleViewportRefresh);
-  window.visualViewport.addEventListener("scroll", scheduleViewportRefresh);
-}
-["loadedmetadata", "loadeddata", "playing"].forEach((eventName) => {
-  lanternVideo.addEventListener(eventName, () => {
-    if (!finale.classList.contains("hidden")) layoutFinale();
-  });
-  legoVideo.addEventListener(eventName, () => {
-    if (!finale.classList.contains("hidden")) layoutFinale();
-  });
-  introVideo.addEventListener(eventName, () => {
-    if (!intro.classList.contains("hidden")) layoutIntro();
-  });
+window.addEventListener("resize", () => {
+  if (!tomb.classList.contains("hidden")) {
+    layoutScene();
+    restoreLanterns();
+    lanternField.resize();
+  }
+  if (!finale.classList.contains("hidden")) layoutFinale();
+  if (!puzzleEl.classList.contains("hidden")) puzzle.render();
 });
 
 $("#volume").value = String(Math.round(state.volume * 100));
@@ -2075,12 +1607,6 @@ audio.setVolume(state.volume);
 audio.setMuted(state.muted);
 applyVideoMute();
 prepareTributeClip();
-armInlineVideo(introVideo);
-armInlineVideo(tributeVideo);
-armInlineVideo(lanternVideo);
-armInlineVideo(legoVideo);
-syncMobileClasses();
-syncRotatePrompt();
 applyLang();
 
 if (localPreview && params.get("skipIntro") === "1") {

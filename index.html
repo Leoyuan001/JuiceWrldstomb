@@ -30,23 +30,6 @@
   </head>
   <body>
     <div id="app">
-      <div id="rotate-prompt" class="rotate-prompt hidden" role="dialog" aria-modal="true" aria-labelledby="rotate-title" aria-hidden="true">
-        <div class="lang lang-rotate" data-lang-root>
-          <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
-            <span class="lang-current">简体中文</span>
-          </button>
-          <ul class="lang-menu hidden" role="listbox"></ul>
-        </div>
-        <div class="rotate-inner">
-          <img class="rotate-logo" src="%BASE_URL%logo-lockup.png" alt="juicewrld's tomb" width="392" height="122" />
-          <div class="rotate-phone" aria-hidden="true">
-            <span class="rotate-phone-body"></span>
-          </div>
-          <h2 id="rotate-title" class="rotate-title">请将手机横过来</h2>
-          <p id="rotate-body" class="rotate-body">横过来以后，才能看到完整的画面和视频。</p>
-          <button id="rotate-enter" class="enter-btn" type="button">进入</button>
-        </div>
-      </div>
       <section id="gate" class="gate">
         <div class="lang lang-gate" data-lang-root>
           <button class="lang-btn" type="button" aria-haspopup="listbox" aria-expanded="false">
@@ -65,7 +48,6 @@
       </section>
 
       <section id="intro" class="intro hidden" aria-hidden="true">
-        <canvas id="intro-fill" class="intro-fill" aria-hidden="true"></canvas>
         <video
           id="intro-video"
           class="intro-video"
@@ -87,7 +69,6 @@
       <section id="tomb" class="tomb hidden" aria-live="polite">
         <div id="scene" class="scene">
           <canvas id="scene-fill" class="scene-fill" aria-hidden="true"></canvas>
-          <img id="scene-back" class="scene-back" alt="" draggable="false" />
           <div id="scene-veil" class="scene-veil"></div>
           <div id="stage" class="stage">
             <img id="tomb-art" class="tomb-art" alt="" draggable="false" />
@@ -197,14 +178,9 @@
       </section>
 
       <section id="finale" class="finale hidden" aria-live="polite">
-        <canvas id="finale-fill" class="finale-fill" aria-hidden="true"></canvas>
-        <div id="lantern-frame" class="finale-frame lantern-frame">
-          <video id="lantern-video" class="finale-video lantern-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
-        </div>
+        <video id="lantern-video" class="finale-video lantern-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
         <div id="earth-limb-cover" class="earth-limb-cover" aria-hidden="true"></div>
-        <div id="lego-frame" class="finale-frame lego-frame">
-          <video id="lego-video" class="finale-video lego-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
-        </div>
+        <video id="lego-video" class="finale-video lego-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
         <canvas id="earth" class="earth"></canvas>
         <div id="finale-ui" class="finale-ui hidden">
           <div class="lang lang-finale" data-lang-root>

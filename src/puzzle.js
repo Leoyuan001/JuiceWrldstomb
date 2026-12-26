@@ -14,8 +14,7 @@ function loadArt(src) {
 }
 
 export function puzzleGrid() {
-  const mobileLand = document.documentElement.classList.contains("mobile-land");
-  const mobile = mobileLand || window.innerWidth < 760 || window.innerHeight > window.innerWidth;
+  const mobile = window.innerWidth < 760 || window.innerHeight > window.innerWidth;
   return mobile ? { cols: 4, rows: 3 } : { cols: 5, rows: 4 };
 }
 
@@ -195,10 +194,7 @@ export function createPuzzle({ root, state, save, t, lang, onAlbumComplete, onAl
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "album-tab" + (k === i ? " current" : "");
-      btn.textContent = document.documentElement.classList.contains("mobile-land")
-        ? String(a.year)
-        : a.year + " · " + a.album;
-      btn.setAttribute("aria-label", a.year + " · " + a.album);
+      btn.textContent = a.year + " · " + a.album;
       btn.disabled = k > 0 && !state.done[k - 1];
       btn.addEventListener("click", () => { state.album = k; save(); render(); });
       tabs.appendChild(btn);
