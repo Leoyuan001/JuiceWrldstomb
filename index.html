@@ -198,9 +198,13 @@
 
       <section id="finale" class="finale hidden" aria-live="polite">
         <canvas id="finale-fill" class="finale-fill" aria-hidden="true"></canvas>
-        <video id="lantern-video" class="finale-video lantern-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
+        <div id="lantern-frame" class="finale-frame lantern-frame">
+          <video id="lantern-video" class="finale-video lantern-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
+        </div>
         <div id="earth-limb-cover" class="earth-limb-cover" aria-hidden="true"></div>
-        <video id="lego-video" class="finale-video lego-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
+        <div id="lego-frame" class="finale-frame lego-frame">
+          <video id="lego-video" class="finale-video lego-video" playsinline webkit-playsinline preload="none" disablepictureinpicture></video>
+        </div>
         <canvas id="earth" class="earth"></canvas>
         <div id="finale-ui" class="finale-ui hidden">
           <div class="lang lang-finale" data-lang-root>

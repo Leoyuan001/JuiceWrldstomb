@@ -1571,22 +1571,40 @@ function containMap(srcW, srcH, dstW, dstH) {
 
 const FINALE_CROP = 1.06;
 
-function placeFinaleVideo(video, box) {
-  if (!video) return;
-  if (!box) {
-    video.style.left = "";
-    video.style.top = "";
-    video.style.width = "";
-    video.style.height = "";
-    return;
-  }
-  video.style.left = box.ox + "px";
-  video.style.top = box.oy + "px";
-  video.style.width = box.dw + "px";
-  video.style.height = box.dh + "px";
+function finaleFrame(video) {
+  const parent = video && video.parentElement;
+  return parent && parent.classList.contains("finale-frame") ? parent : video;
 }
 
-function paintFinaleFill(map) {
+function placeFinaleVideo(video, box) {
+  const frame = finaleFrame(video);
+  if (!frame) return;
+  if (!box) {
+    frame.style.left = "";
+    frame.style.top = "";
+    frame.style.width = "";
+    frame.style.height = "";
+    if (video && video !== frame) {
+      video.style.left = "";
+      video.style.top = "";
+      video.style.width = "";
+      video.style.height = "";
+    }
+    return;
+  }
+  frame.style.left = box.ox + "px";
+  frame.style.top = box.oy + "px";
+  frame.style.width = box.dw + "px";
+  frame.style.height = box.dh + "px";
+  if (video && video !== frame) {
+    video.style.left = "0px";
+    video.style.top = "0px";
+    video.style.width = "100%";
+    video.style.height = "100%";
+  }
+}
+
+function paintFinaleFill() {
   const canvas = $("#finale-fill");
   if (!canvas || !finale.classList.contains("contain")) {
     if (canvas) canvas.style.display = "none";
@@ -1594,21 +1612,17 @@ function paintFinaleFill(map) {
   }
   canvas.style.display = "block";
   const box = layoutBox(finale);
-  const legoOn = legoVideo.classList.contains("show") && legoVideo.readyState >= 2;
-  const source = legoOn ? legoVideo : lanternVideo;
-  if (!source || source.readyState < 2) {
-    paintEdgeFill(canvas, null, box.shellW, box.shellH, "#070b14", null);
-    return;
-  }
-  const srcW = source.videoWidth || (legoOn ? 1280 : LANTERN.w);
-  const srcH = source.videoHeight || (legoOn ? 720 : LANTERN.h);
-  const inner = containMap(srcW, srcH, map.dw, map.dh);
-  paintEdgeFill(canvas, source, box.shellW, box.shellH, "#070b14", {
-    ox: map.ox + inner.ox,
-    oy: map.oy + inner.oy,
-    dw: inner.dw,
-    dh: inner.dh,
-  });
+  const viewW = box.shellW;
+  const viewH = box.shellH;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(viewW * dpr));
+  canvas.height = Math.max(1, Math.round(viewH * dpr));
+  canvas.style.width = viewW + "px";
+  canvas.style.height = viewH + "px";
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#070b14";
+  ctx.fillRect(0, 0, viewW, viewH);
 }
 
 function layoutFinale() {
@@ -1631,7 +1645,7 @@ function layoutFinale() {
     const legoH = legoVideo.videoHeight || 720;
     const lego = containMap(legoW, legoH, map.dw, map.dh);
     placeFinaleVideo(legoVideo, { dw: lego.dw, dh: lego.dh, ox: map.ox + lego.ox, oy: map.oy + lego.oy });
-    paintFinaleFill(map);
+    paintFinaleFill();
   } else {
     const map = coverMap(LANTERN.w, LANTERN.h, window.innerWidth, window.innerHeight);
     scale = map.scale * FINALE_CROP;
@@ -1641,7 +1655,7 @@ function layoutFinale() {
     oy = (window.innerHeight - dh) / 2;
     placeFinaleVideo(lanternVideo, null);
     placeFinaleVideo(legoVideo, null);
-    paintFinaleFill(null);
+    paintFinaleFill();
   }
   const cx = ox + LANTERN.cx * scale;
   const cy = oy + LANTERN.cy * scale;
