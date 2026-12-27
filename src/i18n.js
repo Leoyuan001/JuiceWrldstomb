@@ -7,6 +7,7 @@ export const LANGS = [
   { code: "es", label: "Español", short: "ES" },
   { code: "pt", label: "Português", short: "PT" },
   { code: "hi", label: "हिन्दी", short: "हिं" },
+  { code: "de", label: "Deutsch", short: "DE" },
 ];
 
 const LANG_KEY = "juicewrldstomb-lang";
@@ -21,7 +22,7 @@ export function detectLang() {
     if (/^zh-(tw|hk|mo|hant)/.test(l)) return "zh-TW";
     if (l === "zh" || l.startsWith("zh-")) return "zh-CN";
     const base = l.split("-")[0];
-    if (["fr", "ru", "es", "pt", "hi"].includes(base)) return base;
+    if (["fr", "ru", "es", "pt", "hi", "de"].includes(base)) return base;
     if (base === "en") return "en";
   }
   return "en";
@@ -618,7 +619,88 @@ const hi = {
   pass: { header: "999 CLUB · मध्यरात्रि जागरण पास", sub: "मध्यरात्रि जागरण स्मारक पास", keeper: "रखवाला · वैश्विक संख्या", country: "देश", countryLights: "इस देश की रोशनी", time: "स्थानीय समय", stamps: "खुली एल्बम स्मृतियाँ", turning: "666 से 999", quote: "Long Live 999", unknownNumber: "संख्या अज्ञात" },
 };
 
-export const STRINGS = { en, "zh-CN": zhCN, "zh-TW": zhTW, fr, ru, es, pt, hi };
+const de = {
+  docTitle: "JuiceWrldstomb",
+  tombAlt: "Gedenkfriedhof für Juice WRLD",
+  langLabel: "Sprache",
+  gateKicker: "JUICE WRLD · IN MEMORIAM",
+  gateSub: "Ein stiller Friedhof",
+  enter: "Friedhof betreten",
+  gateNote: "Der Besuch beginnt mit einem kurzen Film und führt dann zum Grab. Der Ton lässt sich jederzeit stummschalten.",
+  skip: "Intro überspringen",
+  mute: "Stummschalten",
+  unmute: "Ton einschalten",
+  volume: "Lautstärke",
+  hintShard: "Ein Bruchstück auf dem Boden lässt sich aufheben. Das Mikrofon und der alte Briefkasten neben dem Grab können berührt werden.",
+  hintPuzzle: "Setze die vier Alben wieder zusammen. Jedes vollendete Album schaltet seinen Schlüsselsong frei.",
+  hintComplete: "Die Bruchstücke leuchten. Laternen versammeln sich neben dem Grab.",
+  hintLanterns: "Die Laternen haben sich versammelt. Berühre das leuchtende Grab, wenn du bereit bist.",
+  hintMailbox: "Der alte Briefkasten neben dem Grab enthält einen Brief.",
+  mailboxAria: "Alter Briefkasten neben dem Grab",
+  letterKicker: "Ein Brief aus dem Briefkasten",
+  letterBody: "In manchen Nächten schmerzt die Stille noch immer. Drehe das Siegel halb herum, und aus 666 wird 999.",
+  sealHint: "Drehe das purpurrote Siegel halb herum, bis es zu 999 wird.",
+  sealBtn: "Siegel drehen",
+  sealFlipped: "Aus 666 wurde 999. Der Brief steigt als Laterne auf.",
+  passFromMail: "Der Briefkasten verwahrt deinen Nachtwachenpass.",
+  hintMic: "Gedenkfilm abspielen",
+  hintTombWait: "Das Grab ist still. Setze zuerst die Alben wieder zusammen.",
+  hintTombGo: "Leuchtendes Grab berühren",
+  micAria: "Studiomikrofon neben dem Grab",
+  shardAria: "Ein zerbrochener Stein auf dem Boden",
+  tombAria: "Gedenkgrab von Juice WRLD",
+  epitaphName: "Jarad Anthony Higgins",
+  epitaphDates: "2. Dezember 1998 — 8. Dezember 2019",
+  epitaphCity: "Chicago",
+  puzzleBack: "Zurück zum Grab",
+  puzzleKicker: "ALBUM {n} VON 4 · {year}",
+  puzzleLead: "Ziehe ein Teil auf den Stein oder tippe ein Teil und dann seinen Platz an. Nahe Teile rasten ein.",
+  tray: "Bruchstücke · {album}",
+  hintBtn: "Hinweis",
+  pieces: "{a} / {b} Teile",
+  nextAlbum: "Nächstes Album",
+  backTomb: "Zum Grab zurückkehren",
+  signature: "Dieser Song ist der Schlüsseltitel von {album}.",
+  nowPlaying: "Es läuft: {song} · {album}",
+  songs: "Songs",
+  songsTitle: "Schlüsselsongs",
+  songOn: "An",
+  songOff: "Aus",
+  songLocked: "Gesperrt",
+  songPlay: "Abspielen",
+  songsIdle: "Derzeit wird kein Song abgespielt.",
+  songClose: "Schließen",
+  songSignature: "Schlüsseltitel von {album}",
+  tributeAria: "Offizieller Gedenkfilm für Juice WRLD",
+  finaleLight: "Du hast ein Licht für {country} entzündet. {n} Länder leuchten.",
+  finaleAlready: "Dein Licht für {country} leuchtet heute bereits. {n} Länder leuchten.",
+  finaleOffline: "Die nächtliche Erde ist hier. Die Lichter der Länder konnten nicht geladen werden.",
+  finalePreview: "Nur Vorschau. Es wurde kein Licht gespeichert. {n} Länder leuchten.",
+  finalePreviewEmpty: "Nur Vorschau. Es wurde kein Licht gespeichert. Noch leuchtet kein Land.",
+  finaleEmpty: "Die nächtliche Erde ist hier. Noch leuchtet kein Land.",
+  ranking: "Globale Rangliste der Lichter",
+  rankEmpty: "Noch keine Lichter aus den Ländern.",
+  lights: "Lichter",
+  viewPass: "Nachtwachenpass ansehen",
+  passClose: "Pass schließen",
+  passSave: "Nachtwachenpass speichern (PNG)",
+  passAlt: "999 Nachtwachenpass",
+  finaleBack: "Zurück zum Grab",
+  pass: {
+    header: "999 CLUB · MITTERNACHTS-NACHTWACHENPASS",
+    sub: "Gedenkpass zur Mitternachtswache",
+    keeper: "HÜTER DER WACHE · WELTWEIT NR.",
+    country: "LAND",
+    countryLights: "LICHTER AUS DIESEM LAND",
+    time: "ORTSZEIT",
+    stamps: "FREIGESCHALTETE ALBUM-ERINNERUNGEN",
+    turning: "AUS 666 WIRD 999",
+    quote: "Long Live 999",
+    unknownNumber: "NR. ——",
+  },
+};
+
+export const STRINGS = { en, "zh-CN": zhCN, "zh-TW": zhTW, fr, ru, es, pt, hi, de };
 
 export function t(lang, key, vars) {
   const dict = STRINGS[lang] || en;

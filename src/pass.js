@@ -14,6 +14,28 @@ function fitFont(ctx, text, weight, size, family, maxWidth, min = 12) {
   return s;
 }
 
+function spacedChars(text) {
+  return typeof Intl !== "undefined" && Intl.Segmenter
+    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((s) => s.segment)
+    : [...text];
+}
+
+function spacedWidth(ctx, text, spacing) {
+  const chars = spacedChars(text);
+  const widths = chars.map((c) => ctx.measureText(c).width);
+  return widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+}
+
+function fitSpaced(ctx, text, weight, size, family, maxWidth, spacing, min = 12) {
+  let s = size;
+  ctx.font = weight + " " + s + "px " + family;
+  while (s > min && spacedWidth(ctx, text, spacing) > maxWidth) {
+    s -= 1;
+    ctx.font = weight + " " + s + "px " + family;
+  }
+  return s;
+}
+
 function drawAlbumStamp(ctx, index, x, y, size) {
   ctx.save();
   ctx.translate(x, y);
@@ -131,9 +153,7 @@ function ticketPath(ctx, x, y, w, h, r, notchY, notchR) {
 }
 
 function spaced(ctx, text, cx, y, spacing) {
-  const chars = typeof Intl !== "undefined" && Intl.Segmenter
-    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].map((s) => s.segment)
-    : [...text];
+  const chars = spacedChars(text);
   const widths = chars.map((c) => ctx.measureText(c).width);
   const total = widths.reduce((a, b) => a + b, 0) + spacing * (chars.length - 1);
   let x = cx - total / 2;
@@ -242,7 +262,7 @@ export async function renderVigilPass(o) {
 
   drawLogoStamp(ctx, logoMark, W / 2, ty + 40, 40);
   ctx.fillStyle = "rgba(245,200,110,0.95)";
-  fitFont(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", "600", 28, SERIF, tw - 120);
+  fitSpaced(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", "600", 28, SERIF, tw - 88, 3);
   spaced(ctx, text.header || "999 CLUB · MIDNIGHT VIGIL PASS", W / 2, ty + 92, 3);
   ctx.fillStyle = "rgba(220,224,245,0.75)";
   fitFont(ctx, text.sub || "", "400", 24, SANS, tw - 140);
@@ -256,7 +276,7 @@ export async function renderVigilPass(o) {
   ctx.restore();
 
   ctx.fillStyle = "rgba(245,200,110,0.9)";
-  ctx.font = "500 24px " + SERIF;
+  fitSpaced(ctx, text.turning || "TURNING 666 INTO 999", "500", 24, SERIF, tw - 120, 4);
   spaced(ctx, text.turning || "TURNING 666 INTO 999", W / 2, ty + 404, 4);
 
   const line = (y) => {
@@ -270,7 +290,7 @@ export async function renderVigilPass(o) {
   line(ty + 418);
 
   ctx.fillStyle = "rgba(200,206,235,0.7)";
-  fitFont(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", "500", 22, SANS, tw - 160);
+  fitSpaced(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", "500", 22, SANS, tw - 120, 3);
   spaced(ctx, text.keeper || "VIGIL KEEPER · GLOBAL NO.", W / 2, ty + 444, 3);
   ctx.fillStyle = "#ffffff";
   ctx.font = "600 84px " + SERIF;
@@ -289,11 +309,11 @@ export async function renderVigilPass(o) {
   rows.forEach(([k, v]) => {
     ctx.textAlign = "left";
     ctx.fillStyle = "rgba(200,206,235,0.62)";
-    fitFont(ctx, k, "500", 21, SANS, 330);
+    fitFont(ctx, k, "500", 21, SANS, 300);
     ctx.fillText(k, tx + 70, y);
     ctx.textAlign = "right";
     ctx.fillStyle = "#f4efe4";
-    fitFont(ctx, v, "600", 30, SERIF, 360);
+    fitFont(ctx, v, "600", 30, SERIF, tw - 400);
     ctx.fillText(v, tx + tw - 70, y + 2);
     y += 58;
   });
@@ -311,7 +331,7 @@ export async function renderVigilPass(o) {
   ctx.setLineDash([]);
 
   ctx.fillStyle = "rgba(200,206,235,0.7)";
-  ctx.font = "500 20px " + SANS;
+  fitSpaced(ctx, text.stamps || "UNLOCKED ALBUM MEMORIES", "500", 20, SANS, tw - 100, 3);
   spaced(ctx, text.stamps || "UNLOCKED ALBUM MEMORIES", W / 2, notchY + 44, 3);
   const size = 140, gap = 26;
   const totalW = size * 4 + gap * 3;
