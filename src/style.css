@@ -550,7 +550,8 @@ img, video { max-width: 100%; }
 .pass-img { width: auto; max-width: 100%; max-height: min(74vh, 680px); border-radius: 12px; display: block; margin: 0 auto; }
 .pass-close { position: absolute; top: 8px; right: 8px; }
 .pass-download { display: inline-block; margin-top: 10px; color: #fff; white-space: nowrap; }
-body:has(#pass-modal:not(.hidden)) .bottom-ui { opacity: 0; }
+body:has(#pass-modal:not(.hidden)) .bottom-ui,
+body:has(#song-panel:not(.hidden)) .bottom-ui { opacity: 0; }
 
 .bridge {
   position: fixed;
