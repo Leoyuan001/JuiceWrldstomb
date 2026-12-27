@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS daily_lights (
 CREATE TABLE IF NOT EXISTS vigil_completions (
   visitor_hash TEXT PRIMARY KEY,
   number INTEGER NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  country TEXT
 );
 
 CREATE TABLE IF NOT EXISTS vigil_seq (

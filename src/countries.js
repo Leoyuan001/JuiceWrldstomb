@@ -66,10 +66,23 @@ export function flagEmoji(code) {
   return String.fromCodePoint(A + code.charCodeAt(0) - 65, A + code.charCodeAt(1) - 65);
 }
 
+const DISPLAY_LOCALES = {
+  en: ["en"],
+  "zh-CN": ["zh-CN", "zh"],
+  "zh-TW": ["zh-TW", "zh-Hant"],
+  fr: ["fr"],
+  ru: ["ru"],
+  es: ["es"],
+  pt: ["pt"],
+  hi: ["hi"],
+  de: ["de", "de-DE"],
+};
+
 export function countryName(code, lang) {
   if (!code || code === "XX") return code || "—";
+  const locales = DISPLAY_LOCALES[lang] || [lang || "en"];
   try {
-    const dn = new Intl.DisplayNames([lang || "en"], { type: "region" });
+    const dn = new Intl.DisplayNames(locales, { type: "region" });
     const n = dn.of(code);
     if (n && n !== code) return n;
   } catch (e) {}
