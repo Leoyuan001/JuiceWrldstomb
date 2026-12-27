@@ -62,7 +62,7 @@ async function handleStats(request, env) {
   return json({ total, countryCount, countries, detectedCountry: (request.cf && request.cf.country) || "US" }, 200, request, env);
 }
 
-async function handleLight(request, env) {
+async function recordCountryLight(request, env) {
   const country = normalizeCountry(request.cf && request.cf.country);
   const ip = request.headers.get("CF-Connecting-IP") || "0.0.0.0";
   const day = new Date().toISOString().slice(0, 10);
@@ -93,12 +93,20 @@ async function handleLight(request, env) {
   const { countries, total, countryCount } = await readCountries(env);
   const idx = countries.findIndex((c) => c.code === creditedCountry);
   const countryLights = idx >= 0 ? countries[idx].count : 0;
-  return json(
-    { ok: true, alreadyLit, country: creditedCountry, countryLights, countryRank: idx >= 0 ? idx + 1 : countries.length + 1, total, countryCount, countries },
-    200,
-    request,
-    env
-  );
+  return {
+    alreadyLit,
+    country: creditedCountry,
+    countryLights,
+    countryRank: idx >= 0 ? idx + 1 : countries.length + 1,
+    total,
+    countryCount,
+    countries,
+  };
+}
+
+async function handleLight(request, env) {
+  const light = await recordCountryLight(request, env);
+  return json({ ok: true, ...light }, 200, request, env);
 }
 
 async function readVisitorId(request) {
@@ -116,17 +124,28 @@ async function readVisitorId(request) {
 
 async function ensureVigilTables(env) {
   await env.DB.prepare(
-    "CREATE TABLE IF NOT EXISTS vigil_completions (visitor_hash TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS vigil_completions (visitor_hash TEXT PRIMARY KEY, number INTEGER NOT NULL UNIQUE, created_at TEXT NOT NULL, country TEXT)"
   ).run();
   await env.DB.prepare(
     "CREATE TABLE IF NOT EXISTS vigil_seq (id INTEGER PRIMARY KEY CHECK (id = 1), value INTEGER NOT NULL)"
   ).run();
   await env.DB.prepare("INSERT OR IGNORE INTO vigil_seq (id, value) VALUES (1, 0)").run();
+  const { results } = await env.DB.prepare("PRAGMA table_info(vigil_completions)").all();
+  const hasCountry = (results || []).some((col) => col.name === "country");
+  if (!hasCountry) {
+    await env.DB.prepare("ALTER TABLE vigil_completions ADD COLUMN country TEXT").run();
+  }
 }
 
-async function claimVigilNumber(env, visitorHash) {
-  const existing = await env.DB.prepare("SELECT number FROM vigil_completions WHERE visitor_hash = ?").bind(visitorHash).first();
-  if (existing && existing.number) return { number: Number(existing.number), created: false };
+async function claimVigilNumber(env, visitorHash, country) {
+  const existing = await env.DB.prepare("SELECT number, country FROM vigil_completions WHERE visitor_hash = ?").bind(visitorHash).first();
+  if (existing && existing.number) {
+    if (!existing.country && country) {
+      await env.DB.prepare("UPDATE vigil_completions SET country = ? WHERE visitor_hash = ? AND country IS NULL").bind(country, visitorHash).run();
+      return { number: Number(existing.number), created: false, country };
+    }
+    return { number: Number(existing.number), created: false, country: existing.country || country || null };
+  }
 
   for (let attempt = 0; attempt < 6; attempt++) {
     const seq = await env.DB.prepare("UPDATE vigil_seq SET value = value + 1 WHERE id = 1 RETURNING value").first();
@@ -134,12 +153,12 @@ async function claimVigilNumber(env, visitorHash) {
     if (!number) throw new Error("vigil_seq");
     try {
       await env.DB.prepare(
-        "INSERT INTO vigil_completions (visitor_hash, number, created_at) VALUES (?, ?, ?)"
-      ).bind(visitorHash, number, new Date().toISOString()).run();
-      return { number, created: true };
+        "INSERT INTO vigil_completions (visitor_hash, number, created_at, country) VALUES (?, ?, ?, ?)"
+      ).bind(visitorHash, number, new Date().toISOString(), country || null).run();
+      return { number, created: true, country: country || null };
     } catch {
-      const again = await env.DB.prepare("SELECT number FROM vigil_completions WHERE visitor_hash = ?").bind(visitorHash).first();
-      if (again && again.number) return { number: Number(again.number), created: false };
+      const again = await env.DB.prepare("SELECT number, country FROM vigil_completions WHERE visitor_hash = ?").bind(visitorHash).first();
+      if (again && again.number) return { number: Number(again.number), created: false, country: again.country || country || null };
     }
   }
   throw new Error("vigil_claim");
@@ -158,8 +177,10 @@ async function handleVigil(request, env) {
     return json({ ok: true, found: true, number: Number(existing.number), created: false }, 200, request, env);
   }
 
-  const claimed = await claimVigilNumber(env, visitorHash);
-  return json({ ok: true, found: true, number: claimed.number, created: claimed.created }, 200, request, env);
+  const country = normalizeCountry(request.cf && request.cf.country);
+  const claimed = await claimVigilNumber(env, visitorHash, country);
+  await recordCountryLight(request, env);
+  return json({ ok: true, found: true, number: claimed.number, created: claimed.created, country: claimed.country }, 200, request, env);
 }
 
 export default {
