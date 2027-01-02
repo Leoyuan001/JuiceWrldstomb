@@ -53,7 +53,11 @@ function freshState() {
     lanternsGathered: false,
     passIssued: false,
     passNumber: null,
+    finale: null,
   };
+}
+function isoCountry(code) {
+  return /^[A-Z]{2}$/.test(code || "") && code !== "XX" ? code : null;
 }
 function loadState() {
   try {
@@ -64,6 +68,8 @@ function loadState() {
         next.songOn = !!next.unlocked;
         next.playingSong = next.unlocked;
       }
+      const litCountry = isoCountry(next.finale && next.finale.country);
+      next.finale = litCountry ? { country: litCountry } : null;
       return next;
     }
   } catch {}
@@ -101,9 +107,12 @@ const hint = $("#hint");
 const nowPlaying = $("#now-playing");
 
 let tributeClosing = false;
+let tributeRun = 0;
 let introLeaving = false;
 let leaveTimer = 0;
 let finaleStarted = false;
+let finaleRun = 0;
+let passOpening = null;
 let gathering = false;
 let puzzleBusy = false;
 let sealBound = false;
@@ -181,7 +190,7 @@ function refreshCopy() {
 }
 
 function updateHint() {
-  if (state.passIssued) hint.textContent = T("passFromMail");
+  if (state.passIssued && !gathering) hint.textContent = T("passFromMail");
   else if (state.lanternsGathered) hint.textContent = T("hintLanterns");
   else if (allDone()) hint.textContent = T("hintComplete");
   else hint.textContent = T("hintShard");
@@ -972,6 +981,8 @@ function prepareTributeClip() {
 }
 
 async function playTribute() {
+  if (tributeClosing || !tribute.classList.contains("hidden")) return;
+  const run = ++tributeRun;
   audio.duck();
   audio.fadeAmbience(0.15, 700);
   tomb.classList.add("tribute-open");
@@ -985,12 +996,14 @@ async function playTribute() {
   try {
     await playNow;
   } catch {
+    if (run !== tributeRun) return;
     try {
       await waitForImage(tombArt);
+      if (run !== tributeRun) return;
       armTributeAudio();
       await tributeVideo.play();
     } catch {
-      endTribute();
+      if (run === tributeRun) endTribute();
     }
   }
 }
@@ -998,10 +1011,13 @@ async function playTribute() {
 async function endTribute() {
   if (tributeClosing || tribute.classList.contains("hidden")) return;
   tributeClosing = true;
+  tributeRun++;
   tributeVideo.pause();
   tribute.classList.remove("open");
   await wait(280);
   tribute.classList.add("hidden");
+  tributeVideo.pause();
+  try { tributeVideo.currentTime = 0; } catch {}
   tribute.setAttribute("aria-hidden", "true");
   tomb.classList.remove("tribute-open");
   $("#scene-veil").classList.remove("show");
@@ -1049,8 +1065,12 @@ function restoreLanterns() {
 }
 
 async function maybeGatherLanterns() {
-  if (!allDone() || state.lanternsGathered || gathering) return;
+  if (!allDone() || gathering) return;
   if (tomb.classList.contains("hidden") || !puzzleEl.classList.contains("hidden")) return;
+  if (state.lanternsGathered) {
+    if (!state.passIssued) await issuePass();
+    return;
+  }
   gathering = true;
   tomb.classList.add("complete");
   updateHint();
@@ -1062,15 +1082,22 @@ async function maybeGatherLanterns() {
     spawnLantern(spot.x, spot.y, false, { ...spot, seed: i + 11 });
     await wait(380);
   }
+  await issuePass(1600);
+}
+
+// The pass unlocks the finale, so it is saved together with the lanterns.
+// `gathering` stays set until the pass is on screen, which keeps the finale closed.
+async function issuePass(delay = 0) {
+  gathering = true;
   state.lanternsGathered = true;
+  state.passIssued = true;
   save();
-  gathering = false;
   updateHint();
-  await wait(1600);
-  if (!state.passIssued && !finaleStarted) {
-    state.passIssued = true;
-    save();
+  try {
+    await wait(delay);
     await openPass();
+  } finally {
+    gathering = false;
     updateHint();
   }
 }
@@ -1090,7 +1117,8 @@ function letterFromMailbox() {
 }
 
 function openLetter() {
-  if (state.passIssued) {
+  if (finaleStarted) return;
+  if (state.sealFlipped && state.passIssued) {
     openPass();
     return;
   }
@@ -1152,9 +1180,8 @@ async function flipSeal() {
   await wait(700);
   const card = $("#letter-card");
   const stageBox = stage.getBoundingClientRect();
-  const lanternSpot = lanternAnchor(0.845, 0.36);
-  const targetX = stageBox.left + stageBox.width * lanternSpot.x;
-  const targetY = stageBox.top + stageBox.height * lanternSpot.y;
+  const targetX = stageBox.left + stageBox.width * 0.845;
+  const targetY = stageBox.top + stageBox.height * 0.36;
   const cardBox = card.getBoundingClientRect();
   const dx = targetX - (cardBox.left + cardBox.width / 2);
   const dy = targetY - (cardBox.top + cardBox.height / 2);
@@ -1164,6 +1191,7 @@ async function flipSeal() {
   await wait(920);
   closeLetter();
   spawnLantern(0.845, 0.36, true);
+  if (state.passIssued) openPass();
 }
 
 function bindSeal() {
@@ -1333,9 +1361,10 @@ function finaleStatus(live) {
 }
 
 async function startFinale() {
-  if (!allDone() || !state.lanternsGathered || finaleStarted || gathering) return;
+  if (!allDone() || !state.lanternsGathered || finaleStarted || gathering || passOpening) return;
   if (!state.passIssued || !$("#pass-modal").classList.contains("hidden")) return;
   finaleStarted = true;
+  const run = ++finaleRun;
   audio.duck();
   audio.fadeAmbience(0, 1200);
   earth.load();
@@ -1362,14 +1391,21 @@ async function startFinale() {
   lanternCarry.play(risingLanterns);
   lanternVideo.style.transition = "opacity 1400ms ease";
   try { await lanternVideo.play(); } catch { revealEarth(); }
+  if (run !== finaleRun) return;
   lanternVideo.style.opacity = "1";
   fadeMedia(lanternVideo, state.muted ? 0 : state.volume, 1200);
   await wait(1400);
+  if (run !== finaleRun) return;
   tomb.classList.add("hidden");
   tomb.classList.remove("rising");
 }
 
 async function revealEarth() {
+  if (!finaleStarted) return;
+  const run = finaleRun;
+  $("#finale-status").textContent = "";
+  $(".rank-panel").classList.add("hidden");
+  $("#finale-ui").classList.remove("hidden");
   lanternVideo.style.opacity = "1";
   legoVideo.classList.add("show");
   layoutFinale();
@@ -1378,58 +1414,68 @@ async function revealEarth() {
   legoVideo.play().catch(() => {});
   fadeMedia(legoVideo, state.muted ? 0 : state.volume, 1400);
   await wait(700);
+  if (run !== finaleRun) return;
   $("#earth").classList.add("show");
   await earth.load();
+  if (run !== finaleRun) return;
   layoutFinale();
   earth.start();
   const live = await lightCountry({ skip: skipLight });
+  const litCountry = live.ok && !live.offline && !live.skipped && !live.local ? isoCountry(live.country) : null;
+  if (litCountry) {
+    state.finale = { country: litCountry };
+    save();
+  }
+  if (run !== finaleRun) return;
   earth.setBeacons((live.countries || []).map((c) => ({ code: c.code, count: c.count })));
   if (live.country) earth.focusCountry(live.country);
-  const country = countryName(live.country || live.detectedCountry, lang);
   $("#finale-status").textContent = finaleStatus(live);
   renderRank(live);
-  $("#finale-ui").classList.remove("hidden");
-  state.finale = {
-    number: live.total || 1,
-    country,
-    countryLights: live.countryLights || 0,
-  };
-  save();
+  $(".rank-panel").classList.remove("hidden");
 }
 
-async function ensurePassNumber() {
-  if (skipLight) return state.passNumber || null;
-  const claimed = await claimVigil({ skip: false });
-  if (claimed && claimed.ok && claimed.number) {
+async function claimPass() {
+  const claimed = await claimVigil({ skip: skipLight });
+  if (claimed.ok) {
     state.passNumber = claimed.number;
     save();
-    return claimed.number;
   }
-  return state.passNumber || null;
+  return { number: state.passNumber || null, country: isoCountry(claimed.country) };
 }
 
-async function openPass() {
+function passBlocked() {
+  return finaleStarted || puzzleBusy || tomb.classList.contains("hidden")
+    || [intro, puzzleEl, tribute, finale, $("#letter-layer"), $("#song-panel")].some((el) => !el.classList.contains("hidden"));
+}
+
+function openPass() {
+  if (!passOpening) passOpening = presentPass().finally(() => { passOpening = null; });
+  return passOpening;
+}
+
+async function presentPass() {
   const now = new Date();
-  const number = await ensurePassNumber();
-  let country = (state.finale && state.finale.country) || countryName(guessCountryFromTimezone(), lang);
-  let countryLights = state.finale && state.finale.countryLights != null ? state.finale.countryLights : null;
-  if (countryLights == null) {
-    const stats = await getStats();
-    const code = stats.detectedCountry || guessCountryFromTimezone();
-    country = countryName(code, lang);
-    const row = (stats.countries || []).find((c) => c.code === code);
-    countryLights = stats.offline ? null : (row ? row.count : 0);
-  }
-  const blob = await renderVigilPass({
-    number,
-    country,
-    countryLights: countryLights == null ? "—" : countryLights,
-    date: now.toLocaleDateString(lang === "de" ? "de-DE" : lang),
-    time: now.toLocaleTimeString(lang === "de" ? "de-DE" : lang, { hour: "2-digit", minute: "2-digit" }),
-    stamps: state.done,
-    text: T("pass"),
-    tribute: (T("pass") && T("pass").quote) || "Long Live 999",
-  });
+  const [claimed, stats] = await Promise.all([claimPass(), getStats()]);
+  const code = (state.finale && state.finale.country)
+    || claimed.country
+    || isoCountry(stats.detectedCountry)
+    || (stats.offline ? guessCountryFromTimezone() : null);
+  const row = (stats.countries || []).find((c) => c.code === code);
+  const countryLights = stats.offline || !code ? "—" : row ? row.count : 0;
+  let blob;
+  do {
+    while (passBlocked()) await wait(150);
+    blob = await renderVigilPass({
+      number: claimed.number,
+      country: countryName(code, lang),
+      countryLights,
+      date: now.toLocaleDateString(lang === "de" ? "de-DE" : lang),
+      time: now.toLocaleTimeString(lang === "de" ? "de-DE" : lang, { hour: "2-digit", minute: "2-digit" }),
+      stamps: state.done,
+      text: T("pass"),
+      tribute: (T("pass") && T("pass").quote) || "Long Live 999",
+    });
+  } while (passBlocked());
   const url = URL.createObjectURL(blob);
   $("#pass-img").src = url;
   $("#pass-download").href = url;
@@ -1502,7 +1548,7 @@ $("#tomb-hit").addEventListener("click", () => {
     return;
   }
   if (!state.lanternsGathered || gathering || !state.passIssued) {
-    hint.textContent = state.lanternsGathered ? T("hintLanterns") : T("hintComplete");
+    hint.textContent = T("hintComplete");
     return;
   }
   startFinale();
@@ -1527,6 +1573,7 @@ lanternVideo.addEventListener("timeupdate", () => {
     $("#earth").classList.add("show");
     layoutFinale();
     earth.load().then(() => {
+      if (!finaleStarted) return;
       layoutFinale();
       earth.start();
     });
@@ -1538,6 +1585,7 @@ $("#pass-close").addEventListener("click", () => $("#pass-modal").classList.add(
 $("[data-close=pass]").addEventListener("click", () => $("#pass-modal").classList.add("hidden"));
 $("#finale-back").addEventListener("click", () => {
   finaleStarted = false;
+  finaleRun++;
   lanternVideo.pause();
   legoVideo.pause();
   legoVideo.classList.remove("show");
@@ -1555,7 +1603,7 @@ $("#audio-toggle").addEventListener("click", () => {
   state.muted = !state.muted;
   audio.setMuted(state.muted);
   applyVideoMute();
-  if (!tribute.classList.contains("hidden") && !state.muted) {
+  if (!tribute.classList.contains("hidden") && !tributeClosing && !state.muted) {
     tributeVideo.play().catch(() => {});
   }
   if (!state.muted && !finale.classList.contains("hidden") && legoVideo.classList.contains("show")) {

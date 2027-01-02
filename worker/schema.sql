@@ -23,3 +23,9 @@ CREATE TABLE IF NOT EXISTS vigil_seq (
 );
 
 INSERT OR IGNORE INTO vigil_seq (id, value) VALUES (1, 0);
+
+CREATE TABLE IF NOT EXISTS vigil_daily (
+  ip_hash TEXT PRIMARY KEY,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL
+);
