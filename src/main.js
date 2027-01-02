@@ -1098,7 +1098,8 @@ function letterFromMailbox() {
 }
 
 function openLetter() {
-  if (state.passIssued) {
+  if (finaleStarted) return;
+  if (state.sealFlipped && state.passIssued) {
     openPass();
     return;
   }
@@ -1160,9 +1161,8 @@ async function flipSeal() {
   await wait(700);
   const card = $("#letter-card");
   const stageBox = stage.getBoundingClientRect();
-  const lanternSpot = lanternAnchor(0.845, 0.36);
-  const targetX = stageBox.left + stageBox.width * lanternSpot.x;
-  const targetY = stageBox.top + stageBox.height * lanternSpot.y;
+  const targetX = stageBox.left + stageBox.width * 0.845;
+  const targetY = stageBox.top + stageBox.height * 0.36;
   const cardBox = card.getBoundingClientRect();
   const dx = targetX - (cardBox.left + cardBox.width / 2);
   const dy = targetY - (cardBox.top + cardBox.height / 2);
@@ -1191,6 +1191,7 @@ function bindSeal() {
   };
   seal.addEventListener("pointerdown", (e) => {
     if (state.sealFlipped) return;
+  if (state.passIssued) openPass();
     const r = seal.getBoundingClientRect();
     drag = { cx: r.left + r.width / 2, cy: r.top + r.height / 2, rot0: rot, x0: e.clientX, moved: false };
     drag.a0 = Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx);
