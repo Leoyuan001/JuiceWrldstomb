@@ -13,9 +13,9 @@ function loadArt(src) {
   return artCache[src];
 }
 
+// Saved progress is stored per piece, so the grid must not depend on the window size.
 export function puzzleGrid() {
-  const mobile = window.innerWidth < 760 || window.innerHeight > window.innerWidth;
-  return mobile ? { cols: 4, rows: 3 } : { cols: 5, rows: 4 };
+  return { cols: 5, rows: 4 };
 }
 
 function shuffled(n, seed0) {
