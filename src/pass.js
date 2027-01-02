@@ -212,7 +212,12 @@ function drawLogoStamp(ctx, img, cx, cy, size) {
 }
 
 export async function renderVigilPass(o) {
-  try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+  // The finale waits for the pass, so a stalled web font must not hold it back.
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    }
+  } catch (e) {}
   const logoMark = await loadLogoMark();
   const text = o.text || {};
   const c = document.createElement("canvas");

@@ -3,6 +3,7 @@ import { guessCountryFromTimezone } from "./countries.js";
 const DEFAULT_API = "https://juicewrldstomb-api.leoyuan001.workers.dev";
 const LOCAL_KEY = "juicewrldstomb-local-lights";
 const VISITOR_KEY = "juicewrldstomb-visitor";
+const TIMEOUT_MS = 6000;
 let API = DEFAULT_API;
 
 export function setApiBase(url) {
@@ -53,9 +54,15 @@ function localLight() {
 }
 
 async function fetchJson(path, opts) {
-  const r = await fetch(API.replace(/\/$/, "") + path, opts);
-  if (!r.ok) throw new Error(path + " " + r.status);
-  return r.json();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(API.replace(/\/$/, "") + path, { ...opts, signal: controller.signal });
+    if (!r.ok) throw new Error(path + " " + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function getStats() {
@@ -86,7 +93,7 @@ export async function claimVigil({ skip = false } = {}) {
       body: JSON.stringify({ visitorId: visitorId() }),
     });
     const number = Number(data && data.number);
-    if (data && data.ok && Number.isFinite(number) && number > 0) return { ok: true, number };
+    if (data && data.ok && Number.isFinite(number) && number > 0) return { ok: true, number, country: data.country || null };
     return { ok: false, offline: true, number: null };
   } catch {
     return { ok: false, offline: true, number: null };
