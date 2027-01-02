@@ -107,6 +107,7 @@ let finaleStarted = false;
 let gathering = false;
 let puzzleBusy = false;
 let sealBound = false;
+let tributeRun = 0;
 
 function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
@@ -980,6 +981,8 @@ async function playTribute() {
   tribute.setAttribute("aria-hidden", "false");
   prepareTributeClip();
   try { tributeVideo.currentTime = 0; } catch {}
+  if (tributeClosing || !tribute.classList.contains("hidden")) return;
+  const run = ++tributeRun;
   const playNow = tributeVideo.play();
   requestAnimationFrame(() => tribute.classList.add("open"));
   try {
@@ -990,11 +993,13 @@ async function playTribute() {
       armTributeAudio();
       await tributeVideo.play();
     } catch {
-      endTribute();
+      if (run === tributeRun) endTribute();
     }
   }
+    if (run !== tributeRun) return;
 }
 
+      if (run !== tributeRun) return;
 async function endTribute() {
   if (tributeClosing || tribute.classList.contains("hidden")) return;
   tributeClosing = true;
@@ -1006,10 +1011,13 @@ async function endTribute() {
   tomb.classList.remove("tribute-open");
   $("#scene-veil").classList.remove("show");
   audio.unduck();
+  tributeRun++;
   audio.fadeAmbience(1, 800);
   tributeClosing = false;
 }
 
+  tributeVideo.pause();
+  try { tributeVideo.currentTime = 0; } catch {}
 function tributeContainsPoint(x, y) {
   const r = tributeVideo.getBoundingClientRect();
   return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
@@ -1555,7 +1563,7 @@ $("#audio-toggle").addEventListener("click", () => {
   state.muted = !state.muted;
   audio.setMuted(state.muted);
   applyVideoMute();
-  if (!tribute.classList.contains("hidden") && !state.muted) {
+  if (!tribute.classList.contains("hidden") && !tributeClosing && !state.muted) {
     tributeVideo.play().catch(() => {});
   }
   if (!state.muted && !finale.classList.contains("hidden") && legoVideo.classList.contains("show")) {
